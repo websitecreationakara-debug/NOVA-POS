@@ -526,9 +526,13 @@ export async function updateFulfillmentStatusAction(
   if (rpcErr) throw rpcErr;
   if (fetchErr) throw fetchErr;
 
-  // A completed order is paid: clear its Unpaid flag.
-  if (status === "complete") {
-    const { error: paidErr } = await supabaseAdmin.from("orders").update({ is_unpaid: false }).eq("id", orderId);
+  // A completed order is paid: clear its Unpaid flag. A delivered order isn't
+  // confirmed paid yet, so flag it Unpaid until it's later marked Complete.
+  if (status === "complete" || status === "delivered") {
+    const { error: paidErr } = await supabaseAdmin
+      .from("orders")
+      .update({ is_unpaid: status === "delivered" })
+      .eq("id", orderId);
     if (paidErr) throw paidErr;
   }
 
