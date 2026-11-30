@@ -34,7 +34,13 @@ function setHidden(hidden: boolean) {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-export type OrdersSummaryCard = { label: string; value: number; href: string; active?: boolean };
+export type OrdersSummaryCard = {
+  label: string;
+  value: number;
+  href: string;
+  active?: boolean;
+  valueClassName?: string;
+};
 
 // The Orders page's count cards, with a button to hide them (more room for the list)
 // and show them again. The choice is remembered in this browser.
@@ -67,7 +73,9 @@ export default function OrdersSummaryCards({ cards }: { cards: OrdersSummaryCard
               <p className="text-[11px] leading-tight font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">
                 {s.label}
               </p>
-              <p className="font-display mt-0.5 text-2xl font-bold tabular-nums">{formatCount(s.value)}</p>
+              <p className={`font-display mt-0.5 text-2xl font-bold tabular-nums ${s.valueClassName ?? ""}`}>
+                {formatCount(s.value)}
+              </p>
             </Link>
           ))}
         </div>

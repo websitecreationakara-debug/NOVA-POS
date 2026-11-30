@@ -99,16 +99,22 @@ export default async function OrdersPage({
   // The CSV backup holds customer details -- Administration and Cooperate Admin only.
   const canBackup = user?.role === "admin" || user?.role === "accountance";
 
-  const summary: { label: string; value: number; href: string; active?: boolean }[] = [
+  const summary: { label: string; value: number; href: string; active?: boolean; valueClassName?: string }[] = [
     { label: "New today", value: counts.newToday, href: "/orders?status=new_order" },
     { label: "Pre-Order", value: counts.preOrders, href: "/orders?status=pre_order" },
     { label: "New Order", value: newOrderCount, href: "/orders?status=new_order" },
     { label: "Awaiting delivery", value: counts.inProgress, href: "/orders?status=processing" },
     { label: "Delivered", value: deliveredCount, href: "/orders?status=delivered" },
+    // Clicking again turns the Unpaid filter back off.
+    {
+      label: "Unpaid",
+      value: unpaidCount,
+      href: unpaidOnly ? "/orders" : "/orders?unpaid=1",
+      active: unpaidOnly,
+      valueClassName: "text-red-600 dark:text-red-400",
+    },
     { label: "Cancel", value: cancelCount, href: "/orders?status=cancelled" },
     { label: "Complete", value: completeCount, href: "/orders?status=complete" },
-    // Clicking again turns the Unpaid filter back off.
-    { label: "Unpaid", value: unpaidCount, href: unpaidOnly ? "/orders" : "/orders?unpaid=1", active: unpaidOnly },
   ];
 
   return (
