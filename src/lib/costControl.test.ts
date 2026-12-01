@@ -191,10 +191,10 @@ describe("computeSetPricing", () => {
       laborCost: 1,
       competitorBasePrice: 31.5,
     });
-    expect(pricing.afterMarkup).toBe(26.84);
+    expect(pricing.afterMarkup).toBe(28.63);
     expect(pricing.costPurchase).toBe(3.15);
     expect(pricing.totalCost).toBe(25.62);
-    expect(pricing.recommend).toBe(30.99);
+    expect(pricing.recommend).toBe(32.78);
     expect(pricing.salePrice).toBe(28.35);
     expect(pricing.percentOff).toBe(10);
     expect(pricing.markupPct).toBeCloseTo(22.95, 1);
@@ -209,10 +209,10 @@ describe("computeSetPricing", () => {
       laborCost: 3,
       competitorBasePrice: 59,
     });
-    expect(pricing.afterMarkup).toBe(51.58);
+    expect(pricing.afterMarkup).toBe(55.01);
     expect(pricing.costPurchase).toBe(4.13);
     expect(pricing.totalCost).toBe(48.39);
-    expect(pricing.recommend).toBe(58.71);
+    expect(pricing.recommend).toBe(62.14);
     expect(pricing.salePrice).toBe(54.87);
     expect(pricing.percentOff).toBe(7);
     expect(pricing.markupPct).toBeCloseTo(21.93, 1);

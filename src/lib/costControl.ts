@@ -170,11 +170,11 @@ export type SetPricing = {
   profitStatus: string | null;
 };
 
-// E = C + C*D. null the moment either input is missing (matches the sheet's
-// own (C="")+(D="") guard).
+// E = C / (1 - D). Target MU% is a margin on the selling price. null the
+// moment either input is missing, or when D >= 100% (no finite price).
 function computeAfterMarkup(setCost: number | null, targetMarkupPct: number | null): number | null {
-  if (setCost === null || targetMarkupPct === null) return null;
-  return round2(setCost + setCost * (targetMarkupPct / 100));
+  if (setCost === null || targetMarkupPct === null || targetMarkupPct >= 100) return null;
+  return round2(setCost / (1 - targetMarkupPct / 100));
 }
 
 // F = K*10% (K<=$50) or K*7% (K>$50) -- a purchase/processing fee scaled off
