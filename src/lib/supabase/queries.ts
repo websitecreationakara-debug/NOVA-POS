@@ -567,6 +567,7 @@ export type DashboardStats = {
   // Expenses logged (Accountance > Expenses) with an expense date in the same
   // [fromDate, toDate] range and business.
   expenseTotal: number;
+  totalExpenses: number;
 };
 
 // Total products across the three storefront catalogs (what the Sales/Stock
@@ -783,11 +784,10 @@ async function computeDashboardStats(
     quantity: Number(p.quantity),
     revenue: Number(p.revenue),
   }));
-  // Delivery fees are in each order's total but aren't earnings on the goods
-  // sold, so gross profit and margin work from the revenue without them.
-  const salesRevenue = round2(totalRevenue - deliveryFees);
-  const grossProfit = round2(salesRevenue - totalCogs);
-  const grossMarginPct = salesRevenue === 0 ? null : round2((grossProfit / salesRevenue) * 10000) / 100;
+  // Total expenses = Total COGS + Expenses + Delivery Fees; Gross Profit = revenue - Total expenses.
+  const totalExpenses = round2(totalCogs + expenseTotal + deliveryFees);
+  const grossProfit = round2(totalRevenue - totalExpenses);
+  const grossMarginPct = totalRevenue === 0 ? null : round2((grossProfit / totalRevenue) * 10000) / 100;
 
 
   // One row per calendar day that had any revenue -- the client buckets this
@@ -859,6 +859,7 @@ async function computeDashboardStats(
     promotionCost,
     deliveryFees,
     expenseTotal,
+    totalExpenses,
   };
 }
 
