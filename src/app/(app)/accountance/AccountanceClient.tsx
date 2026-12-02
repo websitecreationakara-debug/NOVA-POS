@@ -11,6 +11,8 @@ import {
   ChevronRight,
   CreditCard,
   Eye,
+  ArrowDown,
+  ArrowUp,
   EyeOff,
   Info,
   Pencil,
@@ -91,6 +93,58 @@ const PAYMENT_METHOD_COLORS: Record<PaymentMethod, string> = {
 
 function formatMoney(n: number) {
   return formatUsd(n);
+}
+
+type MarginSortKey =
+  | "name"
+  | "unitsSold"
+  | "revenue"
+  | "unitCost"
+  | "sellingPrice"
+  | "totalCogs"
+  | "grossProfit"
+  | "grossMarginPct";
+type MarginSort = { key: MarginSortKey; dir: "asc" | "desc" } | null;
+
+// Margin Report column header with one arrow icon: down = big to small, up = small to big.
+// The first click sorts big to small; each click after that flips the direction.
+function SortableTh({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align = "right",
+  last = false,
+}: {
+  label: string;
+  sortKey: MarginSortKey;
+  sort: MarginSort;
+  onSort: (s: MarginSort) => void;
+  align?: "left" | "right";
+  last?: boolean;
+}) {
+  const active = sort?.key === sortKey ? sort.dir : null;
+  const flip = () => onSort({ key: sortKey, dir: active === "desc" ? "asc" : "desc" });
+  const Icon = active === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className={`py-2 ${last ? "" : "pr-3"} font-medium ${align === "right" ? "text-right" : ""}`}
+      aria-sort={active === "asc" ? "ascending" : active === "desc" ? "descending" : "none"}
+    >
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <button
+          type="button"
+          onClick={flip}
+          title={active === "desc" ? "Big to small (click for small to big)" : "Click to sort big to small"}
+          aria-label={`Sort ${label}`}
+          className={`rounded p-0.5 ${active ? "text-blue-600" : "opacity-40 hover:opacity-100"}`}
+        >
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </span>
+    </th>
+  );
 }
 
 // Color-coded trend chip for a metric card -- "positive" (green) for a
@@ -651,6 +705,7 @@ export default function AccountanceClient({
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("");
   const [marginSearch, setMarginSearch] = useState("");
   const [marginCategoryFilter, setMarginCategoryFilter] = useState("");
+  const [marginSort, setMarginSort] = useState<MarginSort>(null);
   // Margin Report paging lives in the URL (?page=&limit=) -- read once at
   // mount, mirrored back by the effect below.
   const urlParams = useSearchParams();
@@ -928,14 +983,56 @@ export default function AccountanceClient({
   );
   const marginPageCount = Math.max(1, Math.ceil(filteredMarginReport.length / marginPageSize));
   // Snap back to page 1 whenever the result set changes under the current page.
-  const marginFilterKey = `${marginSearch}|${marginCategoryFilter}|${marginPageSize}|${marginReport.length}|${marginPageCount}`;
+  const marginFilterKey = `${marginSearch}|${marginCategoryFilter}|${marginPageSize}|${marginReport.length}|${marginPageCount}|${marginSort?.key ?? ""}|${marginSort?.dir ?? ""}`;
   const [prevMarginFilterKey, setPrevMarginFilterKey] = useState(marginFilterKey);
   if (marginFilterKey !== prevMarginFilterKey) {
     setPrevMarginFilterKey(marginFilterKey);
     setMarginPage(1);
   }
   const marginCurrentPage = Math.min(marginPage, marginPageCount);
-  const pagedMarginReport = filteredMarginReport.slice(
+  // Column sort (click a header arrow); rows with no value for the column always sink to the bottom.
+  const sortedMarginReport = useMemo(() => {
+    if (!marginSort) return filteredMarginReport;
+    const valueOf = (r: MarginReportRow): number | string | null => {
+      const unitCost = r.unitCost ?? r.suggestedCost;
+      const cogs = r.totalCogs ?? (unitCost === null ? null : unitCost * r.unitsSold);
+      const margin = computeGrossMargin(r.revenue, cogs);
+      const grossProfit = r.grossProfit ?? margin.grossProfit;
+      const marginPct = r.grossMarginPct ?? margin.grossMarginPct;
+      const rowAds = r.productIds.reduce((sum, id) => sum + (productAds[id] ?? 0), 0);
+      switch (marginSort.key) {
+        case "name":
+          return r.name.toLowerCase();
+        case "unitsSold":
+          return r.unitsSold;
+        case "revenue":
+          return r.revenue;
+        case "unitCost":
+          return unitCost;
+        case "sellingPrice":
+          return r.sellingPrice;
+        case "totalCogs":
+          return cogs;
+        case "grossProfit":
+          return grossProfit;
+        case "grossMarginPct":
+          return showAdsColumns && grossProfit !== null && r.revenue > 0
+            ? ((grossProfit - rowAds) / r.revenue) * 100
+            : marginPct;
+      }
+    };
+    const dir = marginSort.dir === "asc" ? 1 : -1;
+    return [...filteredMarginReport].sort((a, b) => {
+      const va = valueOf(a);
+      const vb = valueOf(b);
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * dir;
+      return ((va as number) - (vb as number)) * dir;
+    });
+  }, [filteredMarginReport, marginSort, productAds, showAdsColumns]);
+  const pagedMarginReport = sortedMarginReport.slice(
     (marginCurrentPage - 1) * marginPageSize,
     marginCurrentPage * marginPageSize
   );
@@ -2113,20 +2210,20 @@ export default function AccountanceClient({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-black/[.08] text-left text-xs text-zinc-600 dark:border-white/[.145] dark:text-zinc-400">
-                      <th className="py-2 pr-3 font-medium">Product</th>
-                      <th className="py-2 pr-3 text-right font-medium">Units Sold</th>
-                      <th className="py-2 pr-3 text-right font-medium">Revenue</th>
-                      <th className="py-2 pr-3 text-right font-medium">Unit Cost</th>
-                      <th className="py-2 pr-3 text-right font-medium">Selling Price</th>
-                      <th className="py-2 pr-3 text-right font-medium">Total COGS</th>
-                      <th className="py-2 pr-3 text-right font-medium">Gross Profit</th>
+                      <SortableTh label="Product" sortKey="name" sort={marginSort} onSort={setMarginSort} align="left" />
+                      <SortableTh label="Units Sold" sortKey="unitsSold" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Revenue" sortKey="revenue" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Unit Cost" sortKey="unitCost" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Selling Price" sortKey="sellingPrice" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Total COGS" sortKey="totalCogs" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Gross Profit" sortKey="grossProfit" sort={marginSort} onSort={setMarginSort} />
                       {showAdsColumns && (
                         <>
                           <th className="py-2 pr-3 text-right font-medium">Ads Spend</th>
                           <th className="py-2 pr-3 text-right font-medium">GPAD</th>
                         </>
                       )}
-                      <th className="py-2 text-right font-medium">Gross Margin %</th>
+                      <SortableTh label="Gross Margin %" sortKey="grossMarginPct" sort={marginSort} onSort={setMarginSort} last />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black/[.06] dark:divide-white/[.08]">
