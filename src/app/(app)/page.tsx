@@ -12,10 +12,10 @@ import {
   Plus,
   Receipt,
   ShoppingCart,
-  Trash2,
   TrendingDown,
   Truck,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import {
   ALL_BUSINESSES_ID,
@@ -277,20 +277,20 @@ export default async function Home({
       href: "/stock?filter=low",
     },
     {
+      label: `Total Expenses (${period})`,
+      value: formatMoney(stats.totalExpenses),
+      icon: Wallet,
+      tint: "bg-red-500/15 text-red-600 dark:text-red-400",
+      trend: null,
+      href: accountanceHref("expenses"),
+    },
+    {
       label: `Total COGS (${period})${stats.hasUnknownCost ? " ⚠" : ""}`,
       value: formatMoney(stats.totalCogs),
       icon: Layers,
       tint: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
       trend: null,
       href: accountanceHref("cogs"),
-    },
-    {
-      label: `Delivery Fees (${period})`,
-      value: formatMoney(stats.deliveryFees),
-      icon: Truck,
-      tint: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-      trend: null,
-      href: ordersHref,
     },
     {
       label: `Expenses (${period})`,
@@ -301,12 +301,12 @@ export default async function Home({
       href: accountanceHref("expenses"),
     },
     {
-      label: `Waste (${period})`,
-      value: formatMoney(stats.wasteCost),
-      icon: Trash2,
-      tint: "bg-red-500/15 text-red-600 dark:text-red-400",
+      label: `Delivery Fees (${period})`,
+      value: formatMoney(stats.deliveryFees),
+      icon: Truck,
+      tint: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
       trend: null,
-      href: accountanceHref("cogs"),
+      href: ordersHref,
     },
     {
       label: `Gross Profit (${period})`,
