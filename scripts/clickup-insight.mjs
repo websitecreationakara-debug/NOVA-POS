@@ -202,8 +202,20 @@ const description = [
 
 const name = `Daily Insight – ${day}`;
 
+// A short version for the chat channel (chat doesn't draw tables): the headline
+// figures plus a link to the task, which has the full report.
+const chatMessage = (taskUrl) =>
+  [
+    `**${name}**`,
+    `- Sales: ${count(orders.length)} orders, ${usd(revenue)} (${delta(revenue, prevRevenue)}), average ${usd(orders.length ? revenue / orders.length : 0)}`,
+    `- Products: ${count(product.units)} items sold across ${count(product.products)} products`,
+    ...(product.top_revenue ?? []).slice(0, 3).map((p, i) => `   ${i + 1}. ${p.name} – ${usd(p.revenue)}`),
+    `- Customers: ${count(buyers.size)} bought (${count(buyers.size - returning.size)} new, ${count(returning.size)} returning), ${count(newlyRegistered)} newly registered`,
+    ...(taskUrl ? [`Full report: ${taskUrl}`] : []),
+  ].join("\n");
+
 if (dryRun) {
-  console.log(`${name}\n\n${description}`);
+  console.log(`${name}\n\n${description}\n\n--- chat message ---\n${chatMessage("https://app.clickup.com/t/<task>")}`);
   process.exit(0);
 }
 
@@ -215,3 +227,20 @@ const res = await fetch(`https://api.clickup.com/api/v2/list/${encodeURIComponen
 if (!res.ok) fail(`ClickUp returned HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
 const task = await res.json();
 console.log(`Created ClickUp task "${name}": ${task.url ?? task.id}`);
+
+// Optional: also post the short version to a ClickUp Chat channel.
+const { CLICKUP_WORKSPACE_ID, CLICKUP_CHANNEL_ID } = process.env;
+if (CLICKUP_WORKSPACE_ID && CLICKUP_CHANNEL_ID) {
+  const chat = await fetch(
+    `https://api.clickup.com/api/v3/workspaces/${encodeURIComponent(CLICKUP_WORKSPACE_ID)}/chat/channels/${encodeURIComponent(CLICKUP_CHANNEL_ID)}/messages`,
+    {
+      method: "POST",
+      headers: { Authorization: CLICKUP_API_TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "message", content_format: "text/md", content: chatMessage(task.url) }),
+    }
+  );
+  if (!chat.ok) fail(`the task was created, but posting to the channel returned HTTP ${chat.status}: ${(await chat.text()).slice(0, 300)}`);
+  console.log("Posted the summary to the ClickUp channel.");
+} else {
+  console.log("CLICKUP_WORKSPACE_ID / CLICKUP_CHANNEL_ID not set -- skipped the channel message.");
+}
