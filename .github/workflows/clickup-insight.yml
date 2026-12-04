@@ -1,0 +1,37 @@
+name: Send daily insight to ClickUp
+
+# Every morning at 08:00 Phnom Penh time (01:00 UTC): builds yesterday's Sale / Product /
+# Customer Insight and creates one task for it in a ClickUp list -- see
+# scripts/clickup-insight.mjs. "Run workflow" in the Actions tab sends one by hand
+# (note: running it twice for the same day creates two tasks).
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLICKUP_API_TOKEN, CLICKUP_LIST_ID
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  insight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/clickup-insight.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Send the insight
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLICKUP_API_TOKEN: ${{ secrets.CLICKUP_API_TOKEN }}
+          CLICKUP_LIST_ID: ${{ secrets.CLICKUP_LIST_ID }}
+        run: node scripts/clickup-insight.mjs
