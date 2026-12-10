@@ -1349,11 +1349,42 @@ export default function AccountanceClient({
     });
   }
 
+  // The footer rows (Total / Order discount / Grand Total), same figures as the page.
+  function marginExportTotals() {
+    const gpad = (gp: number | null) => (gp === null ? null : gp - marginTotals.ads);
+    return {
+      totals: {
+        productCount: filteredMarginReport.length,
+        units: marginTotals.units,
+        revenue: marginTotals.revenue,
+        unitCost: marginTotals.unitCost,
+        sellingPrice: marginTotals.sellingPrice,
+        cogs: marginTotals.cogs,
+        grossProfit: marginTotals.grossProfit,
+        ads: marginTotals.ads,
+        gpad: gpad(marginTotals.grossProfit),
+        marginPct: totalMarginPct,
+      },
+      grand: showGrandTotal
+        ? {
+            orderDiscount: orderDiscountTotal,
+            revenue: marginTotals.revenue - orderDiscountTotal,
+            cogs: marginTotals.cogs,
+            grossProfit: grandGrossProfit,
+            ads: marginTotals.ads,
+            gpad: gpad(grandGrossProfit),
+            marginPct: grandMarginPct,
+          }
+        : null,
+    };
+  }
+
   function exportMarginCsv() {
     const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const n = (v: number | null) => (v === null ? "" : String(Math.round(v * 100) / 100));    const header = ["Product", "Units Sold", "Revenue", "Unit Cost", "Selling Price", "Total COGS", "Gross Profit"];
     if (showAdsColumns) header.push("Ads Spend", "GPAD");
     header.push("Gross Margin %");
+    const { totals: t, grand: g } = marginExportTotals();
     const lines = [
       `${q("Margin Report")},${q(currentBrand.name)},${q(rangeLabel)}`,
       "",
@@ -1371,6 +1402,33 @@ export default function AccountanceClient({
           n(r.marginPct),
         ].join(",")
       ),
+      [
+        q(`Total (${t.productCount} products)`),
+        n(t.units),
+        n(t.revenue),
+        n(t.unitCost),
+        n(t.sellingPrice),
+        n(t.cogs),
+        n(t.grossProfit),
+        ...(showAdsColumns ? [n(t.ads), n(t.gpad)] : []),
+        n(t.marginPct),
+      ].join(","),
+      ...(g
+        ? [
+            [q("Order discount"), "", n(-g.orderDiscount)].join(","),
+            [
+              q("Grand Total"),
+              "",
+              n(g.revenue),
+              "",
+              "",
+              n(g.cogs),
+              n(g.grossProfit),
+              ...(showAdsColumns ? [n(g.ads), n(g.gpad)] : []),
+              n(g.marginPct),
+            ].join(","),
+          ]
+        : []),
     ];
     const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -1387,6 +1445,7 @@ export default function AccountanceClient({
       rangeLabel,
       showAds: showAdsColumns,
       rows: marginExportRows(),
+      ...marginExportTotals(),
     });
   }
 

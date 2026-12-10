@@ -108,6 +108,29 @@ export async function exportAccountancePdf(
   pdf.save(`${safeName}.pdf`);
 }
 
+// The Margin Report's footer figures, exactly as the page shows them.
+export type MarginReportTotals = {
+  productCount: number;
+  units: number;
+  revenue: number;
+  unitCost: number;
+  sellingPrice: number;
+  cogs: number;
+  grossProfit: number | null;
+  ads: number;
+  gpad: number | null;
+  marginPct: number | null;
+};
+export type MarginReportGrandTotal = {
+  orderDiscount: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number | null;
+  ads: number;
+  gpad: number | null;
+  marginPct: number | null;
+};
+
 // The Margin Report as a landscape table: one row per product (as filtered/sorted
 // on screen), plus a totals row. Month view adds the Ads Spend + GPAD columns.
 export async function exportMarginReportPdf(
@@ -128,6 +151,8 @@ export async function exportMarginReportPdf(
       gpad: number | null;
       marginPct: number | null;
     }[];
+    totals: MarginReportTotals;
+    grand: MarginReportGrandTotal | null;
   }
 ): Promise<void> {
   const { jsPDF } = await import("jspdf");
@@ -186,11 +211,6 @@ export async function exportMarginReportPdf(
   y += 8;
   header();
 
-  let units = 0;
-  let revenue = 0;
-  let cogs = 0;
-  let costedRevenue = 0;
-  let ads = 0;
   for (const r of data.rows) {
     const cells = [
       qty(r.unitsSold),
@@ -205,23 +225,35 @@ export async function exportMarginReportPdf(
     // The PDF's built-in font can't draw non-Latin names (they print as garbage), so
     // those rows are left off the table; the Total still counts them.
     if (!/[^\u0000-ÿ]/.test(r.name)) line(r.name, cells);
-    units += r.unitsSold;
-    revenue += r.revenue;
-    ads += r.ads;
-    if (r.totalCogs !== null) {
-      cogs += r.totalCogs;
-      costedRevenue += r.revenue;
-    }
   }
 
-  // Totals leave out rows with no cost at all, so a missing cost never inflates profit.
-  const grossProfit = costedRevenue - cogs;
-  const totalCells = [qty(units), money(revenue), "", "", money(cogs), money(grossProfit)];
-  if (data.showAds) totalCells.push(money(ads), money(grossProfit - ads));
-  totalCells.push(costedRevenue > 0 ? pct(((grossProfit - (data.showAds ? ads : 0)) / costedRevenue) * 100) : "-");
+  // Same Total / Order discount / Grand Total rows as the on-screen report.
+  const t = data.totals;
+  const totalCells = [
+    qty(t.units),
+    money(t.revenue),
+    money(t.unitCost),
+    money(t.sellingPrice),
+    money(t.cogs),
+    money(t.grossProfit),
+  ];
+  if (data.showAds) totalCells.push(money(t.ads), money(t.gpad));
+  totalCells.push(pct(t.marginPct));
   y += 1;
   pdf.line(marginX, y - 4, pageW - marginX, y - 4);
-  line("Total", totalCells, true);
+  line(`Total (${t.productCount} products)`, totalCells, true);
+
+  const g = data.grand;
+  if (g) {
+    pdf.setTextColor(110);
+    line("Order discount", ["", `-${formatUsd(g.orderDiscount)}`]);
+    pdf.setTextColor(0);
+    pdf.line(marginX, y - 4, pageW - marginX, y - 4);
+    const grandCells = ["", money(g.revenue), "", "", money(g.cogs), money(g.grossProfit)];
+    if (data.showAds) grandCells.push(money(g.ads), money(g.gpad));
+    grandCells.push(pct(g.marginPct));
+    line("Grand Total", grandCells, true);
+  }
 
   const safeName = filename.replace(/[\\/:*?"<>|]/g, "-");
   pdf.save(`${safeName}.pdf`);
