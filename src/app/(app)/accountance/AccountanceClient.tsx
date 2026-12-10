@@ -42,7 +42,7 @@ import { computeGrossMargin } from "@/lib/cogs";
 import { addExpenseAction, getWasteItemsAction, setProductAdsExpenseAction, updateExpenseAction } from "./actions";
 import { setMarginSoldAtCostAction, setMarginUnitCostAction, setProductPriceAction } from "../stock/actions";
 import { ppDay, ppHour, ppToday } from "@/lib/phnomPenhTime";
-import { exportAccountancePdf } from "@/lib/exportAccountancePdf";
+import { exportAccountancePdf, exportMarginReportPdf } from "@/lib/exportAccountancePdf";
 import DeleteExpenseDialog from "@/components/DeleteExpenseDialog";
 import InventoryCogsBoxes from "./InventoryCogsBoxes";
 import AddWasteItemModal from "@/components/AddWasteItemModal";
@@ -1320,6 +1320,76 @@ export default function AccountanceClient({
     });
   }
 
+  // The Margin Report's rows as shown (search/category filter + sort, every page), with the same
+  // cost fallback and Month-view GPAD maths as the table.
+  function marginExportRows() {
+    return sortedMarginReport.map((r) => {
+      const unitCost = r.unitCost ?? r.suggestedCost;
+      const cogs = r.totalCogs ?? (unitCost === null ? null : unitCost * r.unitsSold);
+      const margin = computeGrossMargin(r.revenue, cogs);
+      const grossProfit = r.grossProfit ?? margin.grossProfit;
+      const ads = r.productIds.reduce((sum, id) => sum + (productAds[id] ?? 0), 0);
+      const gpad = grossProfit === null ? null : grossProfit - ads;
+      const marginPct =
+        showAdsColumns && grossProfit !== null && r.revenue > 0
+          ? ((grossProfit - ads) / r.revenue) * 100
+          : (r.grossMarginPct ?? margin.grossMarginPct);
+      return {
+        name: r.name,
+        unitsSold: r.unitsSold,
+        revenue: r.revenue,
+        unitCost,
+        sellingPrice: r.sellingPrice,
+        totalCogs: cogs,
+        grossProfit,
+        ads,
+        gpad,
+        marginPct,
+      };
+    });
+  }
+
+  function exportMarginCsv() {
+    const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+    const n = (v: number | null) => (v === null ? "" : String(Math.round(v * 100) / 100));    const header = ["Product", "Units Sold", "Revenue", "Unit Cost", "Selling Price", "Total COGS", "Gross Profit"];
+    if (showAdsColumns) header.push("Ads Spend", "GPAD");
+    header.push("Gross Margin %");
+    const lines = [
+      `${q("Margin Report")},${q(currentBrand.name)},${q(rangeLabel)}`,
+      "",
+      header.join(","),
+      ...marginExportRows().map((r) =>
+        [
+          q(r.name),
+          n(r.unitsSold),
+          n(r.revenue),
+          n(r.unitCost),
+          n(r.sellingPrice),
+          n(r.totalCogs),
+          n(r.grossProfit),
+          ...(showAdsColumns ? [n(r.ads), n(r.gpad)] : []),
+          n(r.marginPct),
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${currentBrand.slug}-margin-${fileDateLabel}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportMarginPdf() {
+    exportMarginReportPdf(`${currentBrand.slug}-margin-${fileDateLabel}`, {
+      businessName: currentBrand.name,
+      rangeLabel,
+      showAds: showAdsColumns,
+      rows: marginExportRows(),
+    });
+  }
+
   function brandNameFor(brandId: string | null) {
     if (brandId === null || brandId === ALL_BUSINESSES_ID) return "All Businesses";
     return brands.find((b) => b.id === brandId)?.name ?? "—";
@@ -2162,8 +2232,28 @@ export default function AccountanceClient({
             )}
 
             <section className="rounded-lg border border-black/[.08] p-4 dark:border-white/[.145]">
-              <h2 className="font-medium">Margin Report</h2>
-              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{rangeLabel}</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-medium">Margin Report</h2>
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{rangeLabel}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exportMarginPdf}
+                    className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white hover:brightness-95"
+                  >
+                    Save as PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportMarginCsv}
+                    className="rounded-full border border-black/[.15] px-4 py-1.5 text-sm whitespace-nowrap dark:border-white/[.2]"
+                  >
+                    Export CSV
+                  </button>
+                </div>
+              </div>
 
               {missingCostRows.length > 0 && (
                 <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
