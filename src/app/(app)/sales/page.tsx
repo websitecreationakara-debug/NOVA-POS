@@ -15,6 +15,9 @@ import type { WebsiteCatalogId, WebsiteProduct } from "@/lib/websiteProducts/typ
 import { listPosOnlyAsWebsiteProducts } from "@/lib/posOnlyProducts";
 import { POS_ONLY_CATEGORY_ID } from "@/lib/posOnlyEntry";
 import SalesClient, { type EditOrderSeed } from "./SalesClient";
+import { getSessionUser } from "@/lib/supabase/auth-server";
+import { accessForRole, levelForPage } from "@/lib/roleAccess";
+import { getRolePermissions } from "@/lib/rolePermissions";
 
 export type SalesWebsiteCatalog = {
   id: WebsiteCatalogId;
@@ -178,6 +181,8 @@ export default async function SalesPage({
       }
     : null;
 
+  const [sessionUser, perms] = await Promise.all([getSessionUser(), getRolePermissions()]);
+
   return (
     <SalesClient
       key={`${q ?? ""}:${editOrderId ?? ""}`}
@@ -189,6 +194,10 @@ export default async function SalesPage({
       websiteCatalogPromise={websiteCatalogPromise}
       initialSearch={q ?? ""}
       editOrder={editOrder}
+      readOnly={
+        !sessionUser ||
+        levelForPage(sessionUser.role, accessForRole(perms, sessionUser.role), "sales") !== "edit"
+      }
     />
   );
 }

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/supabase/auth-server";
+import { requireAccess } from "@/lib/supabase/auth-server";
+import type { PageKey } from "@/lib/roleAccess";
 import type { Customer, DiscountType, Promotion } from "@/types/database";
 import type { CustomerImportRow } from "@/lib/customerCsv";
 import { NO_CUSTOMER_FILTERS, type CustomerBuying, type CustomerFilters } from "@/lib/customerFilters";
@@ -36,22 +37,12 @@ import {
   type PeriodOrder,
 } from "@/lib/crmPeriods";
 
-export async function requireMarketingAccess() {
-  // Defense in depth: /marketing is already role-gated in proxy.ts, but
-  // Server Actions are their own endpoint and reachable independent of
-  // which page rendered them, so re-check here rather than trust the route.
-  const caller = await getSessionUser();
-  if (caller?.role !== "admin" && caller?.role !== "marketing" && caller?.role !== "accountance") {
-    throw new Error("Only admin, marketing or Cooperate Admin staff can manage promotions and customers");
-  }
-}
-
-// The CRM customer list: everyone who manages marketing, plus Sale Customer
-// Support (role "sales"), who can look customers up and edit them but not
-// delete / import them or touch promotions and Cost Control.
-async function requireCrmAccess() {
-  const caller = await getSessionUser();
-  if (caller?.role !== "sales") await requireMarketingAccess();
+// Defense in depth: /marketing is already gated in proxy.ts, but Server Actions are their own
+// endpoint and reachable independent of which page rendered them, so re-check here. What a role
+// may do is what the admin set (Staff Accounts > Role permissions): `write` needs edit access.
+// `page` is the Marketing tab the action belongs to -- CRM (customers and promotions) unless said otherwise.
+export async function requireMarketingAccess(write = false, page: PageKey = "marketing.crm") {
+  await requireAccess(page, write ? "edit" : "read");
 }
 
 // Everything the CRM Charts page shows, for one period (a day, week, month, year
@@ -67,7 +58,7 @@ export async function getCrmChartDataAction(input: {
   compare?: string;
   province?: string;
 }): Promise<CrmChartsResult> {
-  await requireCrmAccess();
+  await requireMarketingAccess(false, "marketing.crm-charts");
 
   const today = ppToday();
   const gran = parseGranularity(input.gran);
@@ -258,7 +249,7 @@ export async function getProductInsightAction(
   brandId: string,
   custom?: { from?: string; to?: string }
 ): Promise<{ insight: ProductInsight; from: string | null; to: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.product-insight");
 
   const bounds = insightBounds(range, ppToday(), custom);
 
@@ -287,7 +278,7 @@ export async function getProductMonthlyAction(
   year: number,
   brandId: string
 ): Promise<{ rows: MonthlyRow[]; year: number; years: number[] }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.product-insight");
 
   const thisYear = Number(ppToday().slice(0, 4));
   const y = Number.isInteger(year) && year >= 2000 && year <= thisYear ? year : thisYear;
@@ -325,7 +316,7 @@ export async function exportProductMonthlyAction(input: {
   businessLabel: string;
   rows: MonthlyRow[];
 }): Promise<{ filename: string; mime: string; base64: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.product-insight");
 
   const isPrice = input.view === "price";
   const columns: XlsxColumn[] = [
@@ -371,7 +362,7 @@ export async function createPromotionAction(input: {
   startsAt?: string;
   endsAt?: string;
 }): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true);
 
   const code = input.code.trim().toUpperCase();
   if (!code) throw new Error("Code is required");
@@ -399,7 +390,7 @@ export async function createPromotionAction(input: {
 }
 
 export async function setPromotionActiveAction(id: string, isActive: boolean): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true);
 
   const { error } = await supabaseAdmin.from("promotions").update({ is_active: isActive }).eq("id", id);
   if (error) throw new Error(error.message);
@@ -408,7 +399,7 @@ export async function setPromotionActiveAction(id: string, isActive: boolean): P
 }
 
 export async function deletePromotionAction(id: string): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true);
 
   const { error } = await supabaseAdmin.from("promotions").delete().eq("id", id);
   if (error) throw new Error(error.message);
@@ -423,7 +414,7 @@ export async function listCustomerFilterOptionsAction(): Promise<{
   ages: { value: string; n: number }[];
   genders: { value: string; n: number }[];
 }> {
-  await requireCrmAccess();
+  await requireMarketingAccess();
 
   const { data, error } = await supabaseAdmin.rpc("marketing_customer_filter_options");
   const rows = error ? [] : (data ?? []);
@@ -528,7 +519,7 @@ export async function listCustomersAction(
   buying: Record<string, CustomerBuying>;
   businesses: Record<string, string[]>;
 }> {
-  await requireCrmAccess();
+  await requireMarketingAccess();
 
   const offset = (page - 1) * limit;
 
@@ -612,7 +603,7 @@ export async function updateCustomerAction(
     notes?: string;
   }
 ): Promise<void> {
-  await requireCrmAccess();
+  await requireMarketingAccess(true);
 
   if (!input.name.trim()) throw new Error("Name is required");
 
@@ -647,7 +638,7 @@ export async function updateCustomerAction(
 }
 
 export async function deleteCustomerAction(id: string): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true);
 
   const { error } = await supabaseAdmin.from("customers").delete().eq("id", id);
   if (error) {
@@ -688,7 +679,7 @@ export type CustomerPurchaseHistory = {
 export async function getCustomerPurchaseHistoryAction(
   customerId: string
 ): Promise<CustomerPurchaseHistory> {
-  await requireCrmAccess();
+  await requireMarketingAccess();
 
   const { data: customer, error: customerErr } = await supabaseAdmin
     .from("customers")
@@ -807,7 +798,7 @@ export async function importCustomersAction(
   rows: CustomerImportRow[],
   commit: boolean
 ): Promise<CustomerImportResult> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true);
   if (!Array.isArray(rows)) throw new Error("Invalid import data");
   if (rows.length > IMPORT_BATCH_LIMIT) throw new Error("Too many rows in one batch");
 

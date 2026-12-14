@@ -91,7 +91,7 @@ export async function setMarginUnitCostAction(input: {
   fromDate: string;
   toDate: string;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, unitCost, ...range } = input;
   if (Number.isNaN(unitCost) || unitCost < 0) {
     throw new Error("Unit cost cannot be negative");
@@ -218,7 +218,7 @@ export async function adjustStockAction(input: {
   createdAt?: string;
 }): Promise<{ quantity: number }> {
   const { productId, delta, reason, category, createdAt } = input;
-  const user = await requireStockAccess();
+  const user = await requireStockAccess(true);
 
   // Falls back to a website item's Purchase Cost Total (Stock page), then to
   // the product's own cost_price -- see getEffectiveProductCost. If neither
@@ -256,7 +256,7 @@ export async function adjustStockAction(input: {
 }
 
 export async function uploadProductImageAction(formData: FormData): Promise<{ imageUrl: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const productId = formData.get("productId");
   const file = formData.get("file");
 
@@ -297,7 +297,7 @@ export async function uploadProductImageAction(formData: FormData): Promise<{ im
 }
 
 export async function removeProductImageAction(input: { productId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId } = input;
 
   const { data: product, error: fetchError } = await supabaseAdmin
@@ -327,7 +327,7 @@ export async function setLowStockThresholdAction(input: {
   productId: string;
   threshold: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, threshold } = input;
   if (threshold < 0) {
     throw new Error("Threshold cannot be negative");
@@ -348,7 +348,7 @@ export async function setProductPriceAction(input: {
   productId: string;
   price: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, price } = input;
   if (Number.isNaN(price) || price < 0) {
     throw new Error("Price cannot be negative");
@@ -369,7 +369,7 @@ export async function setProductCostAction(input: {
   productId: string;
   costPrice: number | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, costPrice } = input;
   if (costPrice !== null && (Number.isNaN(costPrice) || costPrice < 0)) {
     throw new Error("Cost price cannot be negative");
@@ -409,7 +409,7 @@ export async function setProductWeightAction(input: {
   productId: string;
   weightGrams: number | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, weightGrams } = input;
   if (weightGrams !== null && (Number.isNaN(weightGrams) || weightGrams <= 0)) {
     throw new Error("Weight must be greater than zero");
@@ -430,7 +430,7 @@ export async function setProductIsIngredientAction(input: {
   productId: string;
   isIngredient: boolean;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, isIngredient } = input;
 
   const { error } = await supabaseAdmin
@@ -473,7 +473,7 @@ export async function addRecipeItemAction(input: {
   ingredientProductId: string;
   quantity: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, ingredientProductId, quantity } = input;
   if (productId === ingredientProductId) {
     throw new Error("A product can't be an ingredient of itself");
@@ -496,7 +496,7 @@ export async function addRecipeItemAction(input: {
 }
 
 export async function removeRecipeItemAction(input: { recipeItemId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { error } = await supabaseAdmin.from("recipe_items").delete().eq("id", input.recipeItemId);
 
   if (error) throw error;
@@ -528,7 +528,7 @@ export async function linkProductToSiteAction(input: {
   matchedName: string;
   siteStock: number | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, site, siteProductId, matchedName, siteStock } = input;
   if (!VALID_SITES.includes(site as ProductSiteLink["site"])) {
     throw new Error("Invalid site");
@@ -550,7 +550,7 @@ export async function linkProductToSiteAction(input: {
 // it -- a real DELETE would either fail on those foreign keys or silently
 // erase order history.
 export async function deactivateProductAction(input: { productId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { error } = await supabaseAdmin
     .from("products")
     .update({ is_active: false })
@@ -566,7 +566,7 @@ export async function setProductCategoryAction(input: {
   productId: string;
   categoryId: string | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, categoryId } = input;
 
   const { error } = await supabaseAdmin
@@ -599,7 +599,7 @@ export async function createCategoryAction(input: {
   brandId: string;
   name: string;
 }): Promise<{ id: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { brandId, name } = input;
   const trimmed = name.trim();
   if (!trimmed) {
@@ -636,7 +636,7 @@ export async function createCategoryAction(input: {
 // products_category_id_fkey FK is ON DELETE SET NULL) rather than being
 // deleted themselves or blocking the delete.
 export async function deleteCategoryAction(input: { categoryId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { error } = await supabaseAdmin.from("categories").delete().eq("id", input.categoryId);
 
   if (error) throw error;
@@ -646,7 +646,7 @@ export async function deleteCategoryAction(input: { categoryId: string }): Promi
 }
 
 export async function renameProductAction(input: { productId: string; name: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, name } = input;
   const trimmed = name.trim();
   if (!trimmed) {
@@ -674,7 +674,7 @@ export async function createProductAction(input: {
   price: number;
   unit: string;
 }): Promise<{ id: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { brandId, categoryId, name, sku, price, unit } = input;
   const trimmedName = name.trim();
   if (!trimmedName) {
@@ -717,7 +717,7 @@ export async function createPosOnlyProductAction(input: {
   unit: string;
   stock: number;
 }): Promise<{ id: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   // The name may be left blank and typed in the row afterwards; Sales doesn't offer the
   // product until it has one.
   const name = input.name.trim();
@@ -768,7 +768,7 @@ export async function setPosOnlyCostAction(input: {
     total_override: number | null;
   }>;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, fields } = input;
   for (const v of Object.values(fields)) {
     if (v !== null && v !== undefined && (!Number.isFinite(v) || v < 0)) throw new Error("Cost cannot be negative");
@@ -817,7 +817,7 @@ export async function setPosOnlyDetailsAction(input: {
   unitKm: string;
   weightGrams: number | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const name = input.name.trim();
   if (!name) throw new Error("Name is required");
   const unit = input.unit.trim();
@@ -885,7 +885,7 @@ export async function setPosOnlyImageUrlAction(input: {
   name?: string;
   nameKm?: string | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const imageUrl = input.imageUrl.trim();
   // Blank = the chosen product has no picture: only its name comes across, the current picture stays.
   if (imageUrl && !/^https?:\/\//i.test(imageUrl)) throw new Error("Not a picture address");
@@ -920,7 +920,7 @@ export async function setPosOnlyStockSourceAction(input: {
   siteVariationId: string | null;
   name: string;
 }): Promise<{ quantity: number }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { productId, catalogId, siteProductId, siteVariationId } = input;
 
   const site = await getWebsiteProduct(catalogId, siteProductId);
@@ -1010,7 +1010,7 @@ export async function setPosOnlyStockSourceAction(input: {
 
 // Stops a POS-only product following other products' stock; it keeps the number it has now.
 export async function unlinkPosOnlyStockAction(input: { productId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const { error } = await supabaseAdmin
     .from("products")
     .update({ stock_source_ids: null, stock_source_name: null })

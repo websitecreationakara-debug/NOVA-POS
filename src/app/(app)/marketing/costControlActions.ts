@@ -37,7 +37,7 @@ export async function linkStockPickerItemAction(input: {
   imageUrl: string | null;
   stock: number | null;
 }): Promise<{ productId: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const linked = await ensurePosProductForSiteProduct(input);
   return { productId: linked.id };
 }
@@ -73,7 +73,7 @@ export async function listSetsAction(
   brandId: string,
   opts: { page?: number; limit?: number; q?: string } = {}
 ): Promise<{ sets: SetSummary[]; total: number; page: number }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.cost-control");
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 25) || 25, 1), 100);
   const q = opts.q?.trim() ?? "";
 
@@ -204,7 +204,7 @@ type SetItemDetailRow = {
 };
 
 export async function getSetAction(setId: string): Promise<SetDetail | null> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.cost-control");
   const first = await loadSet(setId);
   if (!first || first.staleProductIds.length === 0) return first?.detail ?? null;
   // Some lines' stored Unit Cost no longer matches the product's Total in Stock
@@ -307,7 +307,7 @@ export async function createSetAction(input: {
   code: string;
   name: string;
 }): Promise<{ id: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const code = input.code.trim();
   const name = input.name.trim();
   if (!code) throw new Error("Set ID is required");
@@ -523,7 +523,7 @@ export async function updateSetAction(
     note: string | null;
   }>
 ): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const fields: {
     updated_at: string;
     code?: string;
@@ -577,7 +577,7 @@ export async function updateSetAction(
 }
 
 export async function deleteSetAction(setId: string): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   // Best-effort: hide the Set's product/website listing before it's gone --
   // never blocks the delete itself if that cleanup fails.
   await deactivateSetListing(setId).catch((e) => console.error(`deactivateSetListing failed for set ${setId}`, e));
@@ -600,7 +600,7 @@ export async function moveSetAction(
   targetBrandId: string,
   newCode?: string
 ): Promise<{ error?: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
 
   const { data: set, error: fetchErr } = await supabaseAdmin
     .from("sets")
@@ -660,7 +660,7 @@ export async function duplicateSetAction(
   newCode: string,
   newName: string
 ): Promise<{ id: string }> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const code = newCode.trim();
   const name = newName.trim();
   if (!code) throw new Error("Set ID is required");
@@ -731,7 +731,7 @@ export async function addSetItemAction(input: {
   // weight: the line is then stored in g, with its Unit Cost per gram.
   weightGrams?: number | null;
 }): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   if (Number.isNaN(input.amount) || input.amount <= 0) {
     throw new Error("Amount must be greater than zero");
   }
@@ -784,7 +784,7 @@ export async function addManualSetItemAction(input: {
   amount: number;
   unitCost: number;
 }): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const name = input.name.trim();
   if (!name) throw new Error("Name is required");
   if (Number.isNaN(input.amount) || input.amount <= 0) {
@@ -841,7 +841,7 @@ export async function addManualSetItemAction(input: {
 // CostControlClient) -- a weight-scale line's Unit Cost is derived instead
 // (computeUnitCostForScale).
 export async function syncManualItemProductCostAction(productId: string, unitCost: number): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   if (Number.isNaN(unitCost) || unitCost < 0) {
     throw new Error("Price cannot be negative");
   }
@@ -861,7 +861,7 @@ export async function updateSetItemAction(
   itemId: string,
   input: Partial<{ amount: number; unit: string; unitCost: number | null }>
 ): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const fields: { amount?: number; unit?: string; unit_cost?: number | null } = {};
   if (input.amount !== undefined) {
     if (Number.isNaN(input.amount) || input.amount <= 0) {
@@ -890,7 +890,7 @@ export async function updateSetItemAction(
 }
 
 export async function removeSetItemAction(itemId: string): Promise<void> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(true, "marketing.cost-control");
   const { data: item, error: fetchErr } = await supabaseAdmin
     .from("set_items")
     .select("set_id")

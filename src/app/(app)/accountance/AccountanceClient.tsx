@@ -620,6 +620,7 @@ export default function AccountanceClient({
   stockUnits,
   productAds,
   orderDiscountTotal,
+  readOnly = false,
 }: {
   brands: Brand[];
   currentBrand: Brand;
@@ -660,6 +661,8 @@ export default function AccountanceClient({
   productAds: Record<string, number>;
   // Order-level discounts in range, taken off the Margin Report's Grand Total.
   orderDiscountTotal: number;
+  // A role that can view Accounting but not change it: the add / edit / delete controls are hidden.
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   // Hide / Show toggle for the summary cards at the top.
@@ -1109,6 +1112,7 @@ export default function AccountanceClient({
   const [confirmDeleteWaste, setConfirmDeleteWaste] = useState<WasteLogEntry | null>(null);
 
   function startMarginEdit(productId: string) {
+    if (readOnly) return;
     setError(null);
     setEditingMarginId(productId);
   }
@@ -1816,7 +1820,7 @@ export default function AccountanceClient({
           </div>
           {/* Date -> Business -> Description -> Category -> Amount -> Add,
               the order someone actually fills a receipt in. */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className={`mt-3 flex flex-wrap items-center gap-2${readOnly ? " hidden" : ""}`}>
             <input
               type="date"
               value={expenseDate}
@@ -1950,7 +1954,7 @@ export default function AccountanceClient({
                     <td className="py-2 pr-3 text-zinc-500">{e.category || "—"}</td>
                     <td className="py-2 pr-3">{e.description || "—"}</td>
                     <td className="py-2 pr-3 text-right font-medium tabular-nums">{formatMoney(e.amount)}</td>
-                    <td className="py-2 text-right whitespace-nowrap">
+                    <td className={`py-2 text-right whitespace-nowrap${readOnly ? " hidden" : ""}`}>
                       <button
                         onClick={() => startEditExpense(e)}
                         aria-label={`Edit ${e.description}`}
@@ -2169,7 +2173,7 @@ export default function AccountanceClient({
               </p>
             )}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <InventoryCogsBoxes units={stockUnits} />
+              <InventoryCogsBoxes units={stockUnits} readOnly={readOnly} />
               <button
                 type="button"
                 onClick={() => setWasteLogOpen((v) => !v)}
@@ -2213,7 +2217,7 @@ export default function AccountanceClient({
                     }}
                     onMouseEnter={loadWasteItems}
                     onFocus={loadWasteItems}
-                    disabled={currentBrand.id === ALL_BUSINESSES_ID}
+                    disabled={readOnly || currentBrand.id === ALL_BUSINESSES_ID}
                     className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:brightness-95 disabled:opacity-40 disabled:shadow-none"
                   >
                     + Add waste item
@@ -2256,7 +2260,7 @@ export default function AccountanceClient({
                             )}
                           </td>
                           <td className="py-2 text-right">
-                            <div className="flex items-center justify-end gap-1">
+                            <div className={`flex items-center justify-end gap-1${readOnly ? " hidden" : ""}`}>
                               <button
                                 type="button"
                                 title="Edit"
@@ -2605,6 +2609,7 @@ export default function AccountanceClient({
                                           type="button"
                                           title="Edit the cost these units were sold at"
                                           onClick={() => {
+                                            if (readOnly) return;
                                             setSoldAtDraft(String(s.unitCost));
                                             setEditingSoldAt({ productId: r.productId, productIds: r.productIds, cost: s.unitCost });
                                           }}
@@ -2657,7 +2662,7 @@ export default function AccountanceClient({
                                   placeholder="0"
                                   aria-label={`Ads Spend for ${r.name}`}
                                   value={adsValue}
-                                  disabled={isPending}
+                                  disabled={isPending || readOnly}
                                   onChange={(e) => setAdsDrafts((prev) => ({ ...prev, [r.productId]: e.target.value }))}
                                   onBlur={() => saveAdsExpense(r, rowAds)}
                                   onKeyDown={(e) => {

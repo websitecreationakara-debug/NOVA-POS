@@ -33,7 +33,7 @@ export async function setLedgerEntryAction(input: {
   // changes that Stock product by the difference.
   previous?: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!MONTH_RE.test(input.month)) throw new Error("Pick a month");
   if (!isLedgerField(input.field)) throw new Error("That cell can't be typed into");
   const value = input.value?.trim() ?? "";
@@ -135,7 +135,7 @@ export async function importLedgerEntriesAction(input: {
   month: string;
   entries: { productId: string; field: string; value: string; site?: LedgerSiteItem }[];
 }): Promise<{ saved: number }> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!MONTH_RE.test(input.month)) throw new Error("Pick a month");
   if (input.entries.length > 2000) throw new Error("Too many values in one go");
   const now = new Date().toISOString();
@@ -192,7 +192,7 @@ export async function importLedgerEntriesAction(input: {
 export async function linkLedgerProductsAction(input: {
   links: { ledgerProductId: string; stockProductId: string | null }[];
 }): Promise<{ linked: number }> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (input.links.length === 0) return { linked: 0 };
   if (input.links.length > 1000) throw new Error("Too many links in one go");
   const ledgerIds = input.links.map((l) => {
@@ -236,7 +236,7 @@ export async function searchStockProductsAction(input: {
   brandId: string;
   q: string;
 }): Promise<{ id: string; name: string; sku: string | null; business: string | null }[]> {
-  await requireStockAccess();
+  await requireStockAccess(false, "stock.ledger");
   const term = input.q.replace(/[,()%*\\]/g, " ").trim();
   const find = async (own: boolean) => {
     let query = supabaseAdmin
@@ -275,7 +275,7 @@ export async function importLedgerNewProductsAction(input: {
     entries: { field: string; value: string }[];
   }[];
 }): Promise<{ created: number }> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!MONTH_RE.test(input.month)) throw new Error("Pick a month");
   if (input.products.length > 2000) throw new Error("Too many new products in one go");
   const clean = input.products
@@ -386,7 +386,7 @@ export async function createLedgerProductAction(input: {
   // The month being viewed: the product is listed from this month on.
   month: string;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!MONTH_RE.test(input.month)) throw new Error("Pick a month");
   const name = input.name.trim();
   if (!name) throw new Error("Type the product name");
@@ -413,7 +413,7 @@ export async function createLedgerProductAction(input: {
 // Renames a product added from the ledger itself (the pencil next to its name). Only the ledger's own name
 // changes: the Stock product it may be linked to is not renamed.
 export async function renameLedgerProductAction(input: { productId: string; name: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!input.productId.startsWith(LEDGER_OWN_PREFIX)) throw new Error("Only products added to the ledger can be renamed here");
   const name = input.name.trim();
   if (!name) throw new Error("Type the product name");
@@ -428,7 +428,7 @@ export async function renameLedgerProductAction(input: { productId: string; name
 
 // The Delete button on a product added from the ledger: it and what was typed into it are removed.
 export async function deleteLedgerProductAction(input: { productId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   if (!input.productId.startsWith(LEDGER_OWN_PREFIX)) throw new Error("Not a ledger product");
   const { error } = await supabaseAdmin
     .from("daily_ledger_products")
@@ -441,7 +441,7 @@ export async function deleteLedgerProductAction(input: { productId: string }): P
 // The Delete button on a "Removed from Stock" row: the product is dropped from the ledger only. Stock,
 // its history and its orders are not touched, and a product still in Stock can't be dropped this way.
 export async function hideRemovedLedgerProductAction(input: { productId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.ledger");
   const { data: product, error } = await supabaseAdmin
     .from("products")
     .select("is_active")
@@ -465,7 +465,7 @@ export async function exportDailyLedgerAction(
   brandId: string,
   month: string
 ): Promise<{ filename: string; mime: string; base64: string }> {
-  await requireStockAccess();
+  await requireStockAccess(false, "stock.ledger");
   if (!MONTH_RE.test(month)) throw new Error("Pick a month");
   // "all" is every business, each product row tagged with its business.
   const allBrands = await getBrands();

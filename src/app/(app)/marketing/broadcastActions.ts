@@ -12,7 +12,7 @@ const WINDOW_DAYS = 90;
 // What the Broadcast page lists for one business: its active products that are in stock and priced, in the
 // business's tree (lib/broadcast.ts), most-ordered first (orders of the last 90 days that count towards sales).
 export async function getBroadcastSectionsAction(brandId: string): Promise<BroadcastSection[]> {
-  await requireMarketingAccess();
+  await requireMarketingAccess(false, "marketing.broadcast");
 
   const since = new Date(Date.now() - WINDOW_DAYS * 864e5).toISOString();
   const [{ products, categories }, brands, lines] = await Promise.all([

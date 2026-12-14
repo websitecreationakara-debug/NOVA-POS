@@ -178,6 +178,7 @@ export default function SalesClient({
   websiteCatalogPromise,
   initialSearch,
   editOrder = null,
+  readOnly = false,
 }: {
   brands: Brand[];
   currentBrand: Brand;
@@ -190,6 +191,8 @@ export default function SalesClient({
   websiteCatalogPromise: Promise<SalesWebsiteCatalog | null>;
   initialSearch: string;
   editOrder?: EditOrderSeed | null;
+  // A role that can view Sales but not sell: nothing can be added to the Order or charged.
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   // Sales runs off the storefront catalog. The POS-catalog grid only shows as a
@@ -519,6 +522,10 @@ export default function SalesClient({
   // already in the Order, so tapping past the last available unit is blocked
   // too, not just a product that started at 0.
   function handleProductCardClick(product: ProductWithStock) {
+    if (readOnly) {
+      setStockNotice("You have view-only access to Sales");
+      return;
+    }
     const inCart = cart.find((l) => l.productId === product.id)?.quantity ?? 0;
     const remaining = product.stock_quantity - inCart;
     if (remaining <= 0) {
@@ -642,6 +649,10 @@ export default function SalesClient({
   // in Stock like any hand-linked one. `variation` is null for a simple
   // product, or the specific size/flavor tapped for a variable one.
   async function addWebsiteProductToCart(wp: WebsiteProduct, variation: WebsiteProductVariation | null) {
+    if (readOnly) {
+      setStockNotice("You have view-only access to Sales");
+      return;
+    }
     const entryKey = entryKeyFor(wp.id, variation?.id ?? null);
     const price = variation ? variation.price : wp.price;
     const salePrice = variation ? variation.sale_price : wp.sale_price;
@@ -1760,7 +1771,7 @@ export default function SalesClient({
             {error && <p className="text-sm text-red-500">{error}</p>}
 
             <button
-              disabled={cart.length === 0 || isCharging || !customerPhone.trim()}
+              disabled={readOnly || cart.length === 0 || isCharging || !customerPhone.trim()}
               onClick={handleCharge}
               className="w-full rounded-full bg-green-600 py-3 text-base font-semibold text-white transition-colors hover:bg-green-700 disabled:opacity-40"
             >
