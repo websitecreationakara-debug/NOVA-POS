@@ -1385,7 +1385,7 @@ export default function AccountanceClient({
 
   function exportMarginCsv() {
     const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
-    const n = (v: number | null) => (v === null ? "" : String(Math.round(v * 100) / 100));    const header = ["Product", "Units Sold", "Revenue", "Unit Cost", "Selling Price", "Total COGS", "Gross Profit"];
+    const n = (v: number | null) => (v === null ? "" : String(Math.round(v * 100) / 100));    const header = ["Product", "Units Sold", "Unit Cost", "Unit Price", "Revenue", "Total COGS", "Gross Profit"];
     if (showAdsColumns) header.push("Ads Spend", "GPAD");
     header.push("Gross Margin %");
     const { totals: t, grand: g } = marginExportTotals();
@@ -1397,9 +1397,9 @@ export default function AccountanceClient({
         [
           q(r.name),
           n(r.unitsSold),
-          n(r.revenue),
           n(r.unitCost),
           n(r.sellingPrice),
+          n(r.revenue),
           n(r.totalCogs),
           n(r.grossProfit),
           ...(showAdsColumns ? [n(r.ads), n(r.gpad)] : []),
@@ -1409,9 +1409,9 @@ export default function AccountanceClient({
       [
         q(`Total (${t.productCount} products)`),
         n(t.units),
-        n(t.revenue),
         n(t.unitCost),
         n(t.sellingPrice),
+        n(t.revenue),
         n(t.cogs),
         n(t.grossProfit),
         ...(showAdsColumns ? [n(t.ads), n(t.gpad)] : []),
@@ -1419,13 +1419,13 @@ export default function AccountanceClient({
       ].join(","),
       ...(g
         ? [
-            [q("Order discount"), "", n(-g.orderDiscount)].join(","),
+            [q("Order discount"), "", "", "", n(-g.orderDiscount)].join(","),
             [
               q("Grand Total"),
               "",
+              "",
+              "",
               n(g.revenue),
-              "",
-              "",
               n(g.cogs),
               n(g.grossProfit),
               ...(showAdsColumns ? [n(g.ads), n(g.gpad)] : []),
@@ -2365,9 +2365,9 @@ export default function AccountanceClient({
                     <tr className="border-b border-black/[.08] text-left text-xs text-zinc-600 dark:border-white/[.145] dark:text-zinc-400">
                       <SortableTh label="Product" sortKey="name" sort={marginSort} onSort={setMarginSort} align="left" />
                       <SortableTh label="Units Sold" sortKey="unitsSold" sort={marginSort} onSort={setMarginSort} />
-                      <SortableTh label="Revenue" sortKey="revenue" sort={marginSort} onSort={setMarginSort} />
                       <SortableTh label="Unit Cost" sortKey="unitCost" sort={marginSort} onSort={setMarginSort} />
-                      <SortableTh label="Selling Price" sortKey="sellingPrice" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Unit Price" sortKey="sellingPrice" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Revenue" sortKey="revenue" sort={marginSort} onSort={setMarginSort} />
                       <SortableTh label="Total COGS" sortKey="totalCogs" sort={marginSort} onSort={setMarginSort} />
                       <SortableTh label="Gross Profit" sortKey="grossProfit" sort={marginSort} onSort={setMarginSort} />
                       {showAdsColumns && (
@@ -2444,39 +2444,6 @@ export default function AccountanceClient({
                           </div>
                         </td>
                         <td className="py-2 pr-3 text-right">{Math.round(r.unitsSold * 100) / 100}</td>
-                        <td className="py-2 pr-3 text-right">
-                          {r.discount > 0 || r.deliveryFee > 0 ? (
-                            <div
-                              className="inline-flex flex-col items-end"
-                              title={[
-                                `Before discount ${formatMoney(r.revenueBeforeDiscount)}`,
-                                r.discount > 0 ? `Discount -${formatMoney(r.discount)}` : null,
-                                r.deliveryFee > 0 ? `Includes delivery ${formatMoney(r.deliveryFee)}` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            >
-                              <span>
-                                {formatMoney(r.revenue)}
-                                {r.discount > 0 && (
-                                  <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 align-middle text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                                    Discount
-                                  </span>
-                                )}
-                              </span>
-                              {r.discount > 0 && (
-                                <span className="text-[11px] text-zinc-500 line-through">
-                                  {formatMoney(r.revenueBeforeDiscount)}
-                                </span>
-                              )}
-                              {r.deliveryFee > 0 && (
-                                <span className="text-[11px] text-zinc-500">incl. {formatMoney(r.deliveryFee)} delivery</span>
-                              )}
-                            </div>
-                          ) : (
-                            formatMoney(r.revenue)
-                          )}
-                        </td>
                         {editing ? (
                           <>
                             <td className="py-2 pr-3 text-right">
@@ -2641,6 +2608,39 @@ export default function AccountanceClient({
                           </>
                         )}
                         <td className="py-2 pr-3 text-right">
+                          {r.discount > 0 || r.deliveryFee > 0 ? (
+                            <div
+                              className="inline-flex flex-col items-end"
+                              title={[
+                                `Before discount ${formatMoney(r.revenueBeforeDiscount)}`,
+                                r.discount > 0 ? `Discount -${formatMoney(r.discount)}` : null,
+                                r.deliveryFee > 0 ? `Includes delivery ${formatMoney(r.deliveryFee)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            >
+                              <span>
+                                {formatMoney(r.revenue)}
+                                {r.discount > 0 && (
+                                  <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 align-middle text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                                    Discount
+                                  </span>
+                                )}
+                              </span>
+                              {r.discount > 0 && (
+                                <span className="text-[11px] text-zinc-500 line-through">
+                                  {formatMoney(r.revenueBeforeDiscount)}
+                                </span>
+                              )}
+                              {r.deliveryFee > 0 && (
+                                <span className="text-[11px] text-zinc-500">incl. {formatMoney(r.deliveryFee)} delivery</span>
+                              )}
+                            </div>
+                          ) : (
+                            formatMoney(r.revenue)
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-right">
                           {effectiveTotalCogs === null ? (
                             <span className="text-amber-500">⚠ No cost price</span>
                           ) : (
@@ -2745,9 +2745,9 @@ export default function AccountanceClient({
                       <tr className="border-t-2 border-black/[.12] font-semibold dark:border-white/[.2]">
                         <td className="py-3 pr-3">Total ({filteredMarginReport.length} products)</td>
                         <td className="py-3 pr-3 text-right">{Math.round(marginTotals.units * 100) / 100}</td>
-                        <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.revenue)}</td>
                         <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.unitCost)}</td>
                         <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.sellingPrice)}</td>
+                        <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.revenue)}</td>
                         <td className="py-3 pr-3 text-right">
                           {formatMoney(marginTotals.cogs)}
                           {marginTotals.unknownCost > 0 && (
@@ -2776,17 +2776,19 @@ export default function AccountanceClient({
                           <tr className="text-zinc-500">
                             <td className="py-2 pr-3">Order discount</td>
                             <td />
+                            <td />
+                            <td />
                             <td className="py-2 pr-3 text-right">-{formatMoney(orderDiscountTotal)}</td>
-                            <td colSpan={showAdsColumns ? 7 : 5} />
+                            <td colSpan={showAdsColumns ? 5 : 3} />
                           </tr>
                           <tr className="border-t border-black/[.12] font-semibold dark:border-white/[.2]">
                             <td className="py-3 pr-3">Grand Total</td>
                             <td />
+                            <td />
+                            <td />
                             <td className="py-3 pr-3 text-right">
                               {formatMoney(marginTotals.revenue - orderDiscountTotal)}
                             </td>
-                            <td />
-                            <td />
                             <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.cogs)}</td>
                             <td className="py-3 pr-3 text-right">
                               {grandGrossProfit === null ? "—" : formatMoney(grandGrossProfit)}

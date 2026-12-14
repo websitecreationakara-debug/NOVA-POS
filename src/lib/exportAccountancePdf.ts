@@ -169,7 +169,7 @@ export async function exportMarginReportPdf(
 
   // Right edge of each numeric column; the product name takes the left.
   const cols: { label: string; right: number }[] = [];
-  const labels = ["Units Sold", "Revenue", "Unit Cost", "Selling Price", "Total COGS", "Gross Profit"];
+  const labels = ["Units Sold", "Unit Cost", "Unit Price", "Revenue", "Total COGS", "Gross Profit"];
   if (data.showAds) labels.push("Ads Spend", "GPAD");
   labels.push("Margin %");
   const colW = data.showAds ? 24 : 28;
@@ -214,9 +214,9 @@ export async function exportMarginReportPdf(
   for (const r of data.rows) {
     const cells = [
       qty(r.unitsSold),
-      money(r.revenue),
       money(r.unitCost),
       money(r.sellingPrice),
+      money(r.revenue),
       money(r.totalCogs),
       money(r.grossProfit),
     ];
@@ -231,9 +231,9 @@ export async function exportMarginReportPdf(
   const t = data.totals;
   const totalCells = [
     qty(t.units),
-    money(t.revenue),
     money(t.unitCost),
     money(t.sellingPrice),
+    money(t.revenue),
     money(t.cogs),
     money(t.grossProfit),
   ];
@@ -246,10 +246,10 @@ export async function exportMarginReportPdf(
   const g = data.grand;
   if (g) {
     pdf.setTextColor(110);
-    line("Order discount", ["", `-${formatUsd(g.orderDiscount)}`]);
+    line("Order discount", ["", "", "", `-${formatUsd(g.orderDiscount)}`]);
     pdf.setTextColor(0);
     pdf.line(marginX, y - 4, pageW - marginX, y - 4);
-    const grandCells = ["", money(g.revenue), "", "", money(g.cogs), money(g.grossProfit)];
+    const grandCells = ["", "", "", money(g.revenue), money(g.cogs), money(g.grossProfit)];
     if (data.showAds) grandCells.push(money(g.ads), money(g.gpad));
     grandCells.push(pct(g.marginPct));
     line("Grand Total", grandCells, true);
