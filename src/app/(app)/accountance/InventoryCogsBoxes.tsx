@@ -55,7 +55,7 @@ function box(
 // Units of stock for the selected business and range: what was in stock at the start of the range
 // (beginning), what was added (purchased -- click it to see which products), the stock sold to
 // customers in the range (ending), and the fourth box works out beginning + purchased - ending.
-export default function InventoryCogsBoxes({ units }: { units: StockUnits | null }) {
+export default function InventoryCogsBoxes({ units, readOnly = false }: { units: StockUnits | null; readOnly?: boolean }) {
   const [purchasedOpen, setPurchasedOpen] = useState(false);
   // The product whose Undo was clicked, waiting for confirmation in the dialog.
   const [confirmUndo, setConfirmUndo] = useState<{ productId: string; name: string; quantity: number } | null>(null);
@@ -134,7 +134,7 @@ export default function InventoryCogsBoxes({ units }: { units: StockUnits | null
                       {new Date(i.lastAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </td>
                     <td className="py-2 text-right">
-                      {i.quantity > 0 && (
+                      {i.quantity > 0 && !readOnly && (
                         <button
                           type="button"
                           onClick={() => setConfirmUndo({ productId: i.productId, name: i.name, quantity: i.quantity })}

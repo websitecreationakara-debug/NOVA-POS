@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { getBrands, getStockPickerItems, type StockPickerItem } from "@/lib/supabase/queries";
-import { getSessionUser } from "@/lib/supabase/auth-server";
 import {
   getCrmChartDataAction,
   getProductInsightAction,
@@ -67,11 +66,9 @@ export default async function MarketingPage({
   const { brand: brandId = "", q = "", tab, set: setParam, page: pageParam, limit: limitParam } = sp;
   const customerFilters = parseCustomerFilters(sp);
 
-  // Sale Customer Support (role "sales") gets the CRM customer list only: no
-  // promotions, no Cost Control, no deleting or importing customers.
-  const caller = await getSessionUser();
-  const crmOnly = caller?.role === "sales";
-  if (crmOnly && (tab === "cost-control" || tab === "product-insight" || tab === "broadcast")) redirect("/marketing");
+  // Who sees Marketing, and whether they can change anything, is what the admin set for the role
+  // (Staff Accounts > Role permissions) -- no role is held to the CRM list only any more.
+  const crmOnly = false;
 
   // Broadcast: the products of one business to announce to customers, as a tree and a copy-ready message.
   // ?biz= picks the business (default Drink&Snack); only businesses lib/broadcast.ts has a tree for are offered.

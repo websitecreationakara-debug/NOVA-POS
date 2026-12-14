@@ -357,7 +357,7 @@ const storedLines = (invoice: StoredInvoice): InvoiceLine[] =>
 
 // Saves a supplier's invoice and applies it (see applyLines). If it can't be applied the invoice is not kept.
 export async function createSupplierInvoiceAction(input: InvoiceInput): Promise<void> {
-  const user = await requireStockAccess();
+  const user = await requireStockAccess(true, "stock.invoices");
   const { supplierName, invoiceNumber, lines, total } = validateInvoice(input);
 
   const { data: invoice, error } = await supabaseAdmin
@@ -395,7 +395,7 @@ export async function createSupplierInvoiceAction(input: InvoiceInput): Promise<
 // were before it), then the edited one is applied -- so Stock ends up as if the edited invoice had been
 // entered in the first place. If the edit can't be applied, the old invoice is put back as it was.
 export async function updateSupplierInvoiceAction(input: InvoiceInput & { invoiceId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.invoices");
   const { supplierName, invoiceNumber, lines, total } = validateInvoice(input);
   const old = await loadInvoice(input.invoiceId);
   if (old.brand_id !== input.brandId) throw new Error("That invoice belongs to another business");
@@ -452,7 +452,7 @@ export async function updateSupplierInvoiceAction(input: InvoiceInput & { invoic
 // still on its website) and its Daily Ledger products with their SKU and Stock link. Loaded when the form is
 // opened rather than with every visit to the page, and all the reads run together.
 export async function loadInvoiceFormDataAction(input: { brandId: string }): Promise<InvoiceFormData> {
-  await requireStockAccess();
+  await requireStockAccess(false, "stock.invoices");
   const { data: brand, error: brandError } = await supabaseAdmin.from("brands").select("slug").eq("id", input.brandId).single();
   if (brandError || !brand) throw new Error(brandError?.message ?? "Business not found");
 
@@ -549,7 +549,7 @@ export async function loadInvoiceFormDataAction(input: { brandId: string }): Pro
 
 // Marks an invoice paid or unpaid. Nothing else changes: Stock, costs and the ledger don't depend on it.
 export async function setSupplierInvoicePaidAction(input: { invoiceId: string; paid: boolean }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.invoices");
   const { error } = await supabaseAdmin.from("supplier_invoices").update({ paid: input.paid }).eq("id", input.invoiceId);
   if (error) throw new Error(missingMigration(error.message));
   revalidatePath("/stock/invoices");
@@ -557,7 +557,7 @@ export async function setSupplierInvoicePaidAction(input: { invoiceId: string; p
 
 // Deletes an invoice and puts Stock back as it was before it (see reverseInvoice).
 export async function deleteSupplierInvoiceAction(input: { invoiceId: string }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true, "stock.invoices");
   const invoice = await loadInvoice(input.invoiceId);
   await reverseInvoice(invoice, `Removed supplier invoice${invoice.invoice_number ? ` ${invoice.invoice_number}` : ""} - ${invoice.supplier_name}`);
   const { error: deleteError } = await supabaseAdmin.from("supplier_invoices").delete().eq("id", input.invoiceId);

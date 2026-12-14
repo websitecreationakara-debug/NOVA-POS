@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/supabase/auth-server";
+import { requireEdit } from "@/lib/supabase/auth-server";
 import { requireFullStockAccess, requireStockAccess } from "@/lib/stockAccess";
 import { adjustStockAction } from "@/app/(app)/stock/actions";
 import { ALL_BUSINESSES_ID, getBrands, getStockPickerItems, type StockPickerItem } from "@/lib/supabase/queries";
@@ -21,7 +21,8 @@ export async function getWasteItemsAction(brandId: string): Promise<StockPickerI
 // Takes a mistaken Stock page add back out: lowers the product's stock by `quantity` (never
 // below what's actually left) and logs it, so the add no longer counts in Inventory Purchased.
 export async function undoStockAddAction(input: { productId: string; quantity: number }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
+  await requireEdit("accountance.cogs");
   if (!(input.quantity > 0)) throw new Error("Nothing to undo");
   const { data: live } = await supabaseAdmin
     .from("stock_levels")
@@ -44,7 +45,7 @@ export async function saveReconciliationAction(input: {
 }): Promise<void> {
   const { brandId, date, countedCash, expectedCash, expectedBankQr, notes } = input;
   const variance = countedCash - expectedCash;
-  const user = await getSessionUser();
+  const user = await requireEdit("accountance.reports");
 
   const { error } = await supabaseAdmin.from("cash_reconciliations").upsert(
     {
@@ -71,7 +72,7 @@ export async function setProductAdsExpenseAction(input: {
   month: string;
   amount: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireEdit("accountance.cogs");
   const { productIds, month, amount } = input;
   if (productIds.length === 0) throw new Error("No product");
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Invalid month");
@@ -105,7 +106,7 @@ export async function addExpenseAction(input: {
 }): Promise<void> {
   const { brandId, description, amount, category, date } = input;
   if (amount <= 0) throw new Error("Amount must be greater than 0");
-  const user = await getSessionUser();
+  const user = await requireEdit("accountance.expenses");
 
   const { error } = await supabaseAdmin.from("expenses").insert({
     // The "All Businesses" pseudo-id is stored as no business (migration 0057).
@@ -131,6 +132,7 @@ export async function updateExpenseAction(
     date: string;
   }
 ): Promise<void> {
+  await requireEdit("accountance.expenses");
   const { brandId, description, amount, category, date } = input;
   if (amount <= 0) throw new Error("Amount must be greater than 0");
 
@@ -150,6 +152,7 @@ export async function updateExpenseAction(
 }
 
 export async function deleteExpenseAction(expenseId: string): Promise<void> {
+  await requireEdit("accountance.expenses");
   const { error } = await supabaseAdmin.from("expenses").delete().eq("id", expenseId);
   if (error) throw error;
   revalidatePath("/accountance");
@@ -172,6 +175,7 @@ async function loadWasteRow(id: string): Promise<{ productId: string; delta: num
 // removing the row, so deleting one doesn't leave stock permanently short.
 export async function deleteWasteLogAction(id: string): Promise<void> {
   await requireFullStockAccess();
+  await requireEdit("accountance.cogs");
   const { productId, delta } = await loadWasteRow(id);
 
   if (delta !== 0) {
@@ -200,6 +204,7 @@ export async function updateWasteLogAction(input: {
   date: string;
 }): Promise<void> {
   await requireFullStockAccess();
+  await requireEdit("accountance.cogs");
   const { id, quantity, reason, date } = input;
   if (!Number.isFinite(quantity) || quantity <= 0) {
     throw new Error("Quantity must be a positive number");

@@ -51,7 +51,7 @@ export async function scanInvoiceImageAction(input: {
   imageBase64: string;
   mimeType: string;
 }): Promise<{ invoice: ParsedInvoice } | { error: string }> {
-  await requireStockAccess();
+  await requireStockAccess(false, "stock.invoices");
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { error: "Scanning isn't set up yet: add GEMINI_API_KEY to the environment (a free key from Google AI Studio)." };
   if (!ALLOWED_TYPES.has(input.mimeType) || !input.imageBase64 || input.imageBase64.length > MAX_BASE64) {

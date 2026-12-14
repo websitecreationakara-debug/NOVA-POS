@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { StaffRole } from "@/types/database";
+import { accessForRole, firstVisibleHref, groupForPath, levelForUrl } from "@/lib/roleAccess";
+import { getRolePermissions } from "@/lib/rolePermissions";
 
 const ROLE_HOME: Record<StaffRole, string> = {
   admin: "/",
@@ -10,23 +12,9 @@ const ROLE_HOME: Record<StaffRole, string> = {
   marketing: "/marketing",
 };
 
-const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
-  admin: ["/", "/sales", "/stock", "/accountance", "/marketing", "/invoice", "/users", "/orders"],
-  // "Sale Customer Support": Sales + Orders, and Stock -- plus /marketing, but
-  // only for the CRM customer list (the page and its actions hold back
-  // promotions, Cost Control, delete and import from this role).
-  sales: ["/", "/sales", "/stock", "/invoice", "/orders", "/marketing"],
-  stock: ["/", "/stock", "/orders", "/invoice"],
-  // "Cooperate Admin": everything except Staff Accounts (/users).
-  accountance: ["/", "/sales", "/stock", "/accountance", "/marketing", "/invoice", "/orders"],
-  // "Marketing Promotion": Marketing + Orders, and Sales and Stock (/invoice
-  // comes with Sales -- the receipt after a sale links to it).
-  marketing: ["/", "/marketing", "/sales", "/stock", "/invoice", "/orders"],
-};
-
-function isAllowed(role: StaffRole, pathname: string) {
-  return ROLE_ALLOWED_PREFIXES[role].some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
-}
+// Which pages each role may open (and whether it may change anything there) is set by an admin
+// on Staff Accounts -- see lib/roleAccess.ts and lib/rolePermissions.ts. Changes are blocked in
+// the Server Actions (requireEdit); here a role only needs to be able to open the page.
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -88,11 +76,15 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (isLoginPage || !isAllowed(role, pathname)) {
-    const url = request.nextUrl.clone();
-    url.pathname = ROLE_HOME[role];
-    url.search = "";
-    return NextResponse.redirect(url);
+  const access = accessForRole(await getRolePermissions(), role);
+  const tab = request.nextUrl.searchParams.get("tab");
+  if (isLoginPage || levelForUrl(role, access, pathname, tab) === "none") {
+    // Another page of the same section the role can open, else the role's own page, else the
+    // dashboard (always open) -- never a page the admin has taken away, so it can't loop.
+    const group = isLoginPage ? null : groupForPath(pathname);
+    const sibling = group ? firstVisibleHref(role, access, group) : null;
+    const home = levelForUrl(role, access, ROLE_HOME[role], null) === "none" ? "/" : ROLE_HOME[role];
+    return NextResponse.redirect(new URL(sibling ?? home, request.url));
   }
 
   return response;

@@ -15,6 +15,9 @@ import {
 import type { Brand } from "@/types/database";
 import { ppToday } from "@/lib/phnomPenhTime";
 import AccountanceClient from "./AccountanceClient";
+import { getSessionUser } from "@/lib/supabase/auth-server";
+import { accessForRole, levelForPage } from "@/lib/roleAccess";
+import { getRolePermissions } from "@/lib/rolePermissions";
 
 function todayIso() {
   return ppToday();
@@ -293,6 +296,8 @@ export default async function AccountancePage({
     netProfit: prevNetProfit,
   };
 
+  const [sessionUser, perms] = await Promise.all([getSessionUser(), getRolePermissions()]);
+
   return (
     <AccountanceClient
       brands={brands}
@@ -317,6 +322,10 @@ export default async function AccountancePage({
       productAds={productAds}
       orderDiscountTotal={orderDiscountTotal}
       previousPeriod={previousPeriod}
+      readOnly={
+        !sessionUser ||
+        levelForPage(sessionUser.role, accessForRole(perms, sessionUser.role), `accountance.${tab}`) !== "edit"
+      }
     />
   );
 }

@@ -81,7 +81,7 @@ async function clearPosStockForUnlimited(
 // bucket and hand back its URL, which then goes into a website product's
 // image_url. Same bucket the POS catalog uses (migration 0010).
 export async function uploadWebsiteImageAction(formData: FormData): Promise<{ url: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) throw new Error("Choose an image file");
   if (!file.type.startsWith("image/")) throw new Error("File must be an image");
@@ -123,7 +123,7 @@ export async function createWebsiteCategoryAction(
   catalogId: WebsiteCatalogId,
   input: WebsiteCategoryWrite
 ): Promise<WebsiteCategory> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const category = await createWebsiteCategory(catalogId, input);
   revalidatePath("/stock");
   return category;
@@ -144,7 +144,7 @@ export async function createWebsiteAddonAction(
   catalogId: WebsiteCatalogId,
   input: WebsiteAddonWrite
 ): Promise<WebsiteAddon> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const addon = await createWebsiteAddon(catalogId, input);
   revalidatePath("/stock");
   revalidatePath("/sales");
@@ -156,7 +156,7 @@ export async function updateWebsiteAddonAction(
   id: string,
   input: { price?: number; stock?: number | null; status?: WebsiteAddon["status"] }
 ): Promise<WebsiteAddon> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const addon = await updateWebsiteAddon(catalogId, id, input);
   revalidatePath("/stock");
   revalidatePath("/sales");
@@ -167,7 +167,7 @@ export async function deleteWebsiteAddonAction(
   catalogId: WebsiteCatalogId,
   id: string
 ): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await deleteWebsiteAddon(catalogId, id);
   revalidatePath("/stock");
   revalidatePath("/sales");
@@ -187,7 +187,7 @@ export async function setWebsitePurchaseCostAction(
     total_override: number | null;
   }>
 ): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const site = getCatalog(catalogId).brandSlug as ProductSiteLink["site"];
   await setWebsitePurchaseCost(site, siteProductId, variationId, fields);
 
@@ -214,7 +214,7 @@ export async function createWebsiteProductAction(
   catalogId: WebsiteCatalogId,
   input: WebsiteProductWrite
 ): Promise<{ id: string }> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const result = await createWebsiteProduct(catalogId, input);
   // Auto-links a POS product immediately, same as the first price/stock edit
   // already does for an existing product (see setSimpleProductPriceAction's
@@ -240,7 +240,7 @@ export async function updateWebsiteProductAction(
   id: string,
   input: Partial<WebsiteProductWrite>
 ): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await updateWebsiteProduct(catalogId, id, input);
   // A new name, picture or weight is copied onto the linked POS products right away, so Cost
   // Control, Sales and the Margin Report show the same as Stock (best-effort -- the Stock page
@@ -280,7 +280,7 @@ export async function setVariationPriceAction(input: {
   seedStock: number | null;
   price: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await updateWebsiteProductVariation(input.catalogId, input.siteProductId, input.variationId, {
     price: input.price,
   });
@@ -326,7 +326,7 @@ export async function setVariationStockAction(input: {
   reason?: string;
   createdAt?: string;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
 
   const linked = await ensurePosProductForSiteProduct({
     catalogId: input.catalogId,
@@ -400,7 +400,7 @@ export async function setSimpleProductPriceAction(input: {
   seedStock: number | null;
   price: number;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await updateWebsiteProduct(input.catalogId, input.siteProductId, { price: input.price });
 
   const linked = await ensurePosProductForSiteProduct({
@@ -442,7 +442,7 @@ export async function setProductDetailsAction(input: {
   // = leave unknown; kg/g selling stays unavailable until it's set.
   weightGrams?: number | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const unit = input.unit.trim().toLowerCase();
   if (!unit) throw new Error("Pick a scale (pcs, kg or g)");
   const posName = input.posName.trim();
@@ -490,7 +490,7 @@ export async function setProductImageAction(input: {
   variationId: string;
   imageUrl: string | null;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const imageUrl = input.imageUrl?.trim() || null;
 
   if (!input.variationId) {
@@ -562,7 +562,7 @@ export async function setAddonDetailsAction(input: {
   unit: string;
   unitKm: string;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   const title = input.title.trim();
   if (!title) throw new Error("Name is required");
   const unit = input.unit.trim().toLowerCase();
@@ -634,7 +634,7 @@ export async function setSimpleProductStockAction(input: {
   reason?: string;
   createdAt?: string;
 }): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
 
   const linked = await ensurePosProductForSiteProduct({
     catalogId: input.catalogId,
@@ -689,7 +689,7 @@ export async function deleteWebsiteProductAction(
   catalogId: WebsiteCatalogId,
   id: string
 ): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await deleteWebsiteProduct(catalogId, id);
   revalidatePath("/stock");
 }
@@ -702,7 +702,7 @@ export async function deleteWebsiteProductVariationAction(
   productId: string,
   variationId: string
 ): Promise<void> {
-  await requireStockAccess();
+  await requireStockAccess(true);
   await deleteWebsiteProductVariation(catalogId, productId, variationId);
   revalidatePath("/stock");
 }
