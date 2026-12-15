@@ -21,6 +21,10 @@ export type PurchaseCostFields = {
   totalCost10pct: number | null;
   extraMoney: number | null;
   totalOverride: number | null;
+  // Wholesale price + minimum order quantity (migration 0115) -- plain inputs,
+  // not part of the cost maths.
+  b2bPrice: number | null;
+  moq: number | null;
 };
 
 export const EMPTY_PURCHASE_COSTS: PurchaseCostFields = {
@@ -28,6 +32,8 @@ export const EMPTY_PURCHASE_COSTS: PurchaseCostFields = {
   totalCost10pct: null,
   extraMoney: null,
   totalOverride: null,
+  b2bPrice: null,
+  moq: null,
 };
 
 function round2(n: number): number {
@@ -40,7 +46,9 @@ function round2(n: number): number {
 // Cost / Total Cost 10% never get filled in for a product. Null (not 0) the
 // moment an input it depends on is missing, so an incomplete row reads as
 // "not entered yet" rather than a wrong number.
-export function derivePurchaseCost(f: PurchaseCostFields): {
+export function derivePurchaseCost(
+  f: Pick<PurchaseCostFields, "originalCost" | "totalCost10pct" | "extraMoney" | "totalOverride">
+): {
   purchaseCost: number | null;
   total: number | null;
 } {
@@ -65,7 +73,7 @@ export async function getWebsitePurchaseCosts(
 ): Promise<Record<string, PurchaseCostFields>> {
   const { data, error } = await supabaseAdmin
     .from("website_product_purchase_costs")
-    .select("site_product_id, variation_id, original_cost, total_cost_10pct, extra_money, total_override")
+    .select("site_product_id, variation_id, original_cost, total_cost_10pct, extra_money, total_override, b2b_price, moq")
     .eq("site", site);
   if (error) throw error;
 
@@ -76,6 +84,8 @@ export async function getWebsitePurchaseCosts(
       totalCost10pct: row.total_cost_10pct,
       extraMoney: row.extra_money,
       totalOverride: row.total_override,
+      b2bPrice: row.b2b_price,
+      moq: row.moq,
     };
   }
   return out;
@@ -600,6 +610,8 @@ export async function setWebsitePurchaseCost(
     total_cost_10pct: number | null;
     extra_money: number | null;
     total_override: number | null;
+    b2b_price: number | null;
+    moq: number | null;
   }>
 ): Promise<void> {
   const { error } = await supabaseAdmin.from("website_product_purchase_costs").upsert(

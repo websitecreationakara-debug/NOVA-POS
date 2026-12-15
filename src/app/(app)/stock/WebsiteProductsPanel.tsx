@@ -358,7 +358,7 @@ export default function WebsiteProductsPanel({
   // inputs (Purchase Cost is always derived; Total is too unless its own
   // override is set -- see derivePurchaseCost).
   const [costDrafts, setCostDrafts] = useState<
-    Record<string, { original?: string; total10?: string; extra?: string; total?: string }>
+    Record<string, { original?: string; total10?: string; extra?: string; total?: string; b2b?: string; moq?: string }>
   >({});
 
   const posByEntryKey = useMemo(() => {
@@ -990,7 +990,7 @@ export default function WebsiteProductsPanel({
     costKey: string,
     siteProductId: string,
     variationId: string,
-    field: "original" | "total10" | "extra" | "total",
+    field: "original" | "total10" | "extra" | "total" | "b2b" | "moq",
     currentValue: number | null
   ) {
     const raw = costDrafts[costKey]?.[field];
@@ -1006,8 +1006,11 @@ export default function WebsiteProductsPanel({
       });
 
     const trimmed = raw.trim();
-    const value = trimmed === "" ? null : parseFloat(trimmed);
-    if ((value !== null && (Number.isNaN(value) || value < 0)) || value === currentValue) {
+    const value = trimmed === "" ? null : field === "moq" ? Number(trimmed) : parseFloat(trimmed);
+    if (
+      (value !== null && (Number.isNaN(value) || value < 0 || (field === "moq" && !Number.isInteger(value)))) ||
+      value === currentValue
+    ) {
       clearField();
       return;
     }
@@ -1019,7 +1022,11 @@ export default function WebsiteProductsPanel({
           ? "total_cost_10pct"
           : field === "extra"
             ? "extra_money"
-            : "total_override";
+            : field === "b2b"
+              ? "b2b_price"
+              : field === "moq"
+                ? "moq"
+                : "total_override";
     startTransition(async () => {
       try {
         await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { [dbField]: value });
@@ -1745,6 +1752,8 @@ export default function WebsiteProductsPanel({
                   Total
                 </th>
                 <th className="w-24 px-2 py-2 text-right font-medium">Price</th>
+                <th className="w-24 px-2 py-2 text-right font-medium">B2B Price</th>
+                <th className="w-20 px-2 py-2 text-right font-medium">MOQ</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Stock</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Add Stock</th>
                 <th className="w-32 px-3 py-2 font-medium">Status</th>
@@ -1793,6 +1802,10 @@ export default function WebsiteProductsPanel({
                 const totalValue =
                   costDrafts[costKey]?.total ??
                   (savedCosts.totalOverride === null ? "" : String(savedCosts.totalOverride));
+                const b2bValue =
+                  costDrafts[costKey]?.b2b ?? (savedCosts.b2bPrice === null ? "" : String(savedCosts.b2bPrice));
+                const moqValue =
+                  costDrafts[costKey]?.moq ?? (savedCosts.moq === null ? "" : String(savedCosts.moq));
                 return (
                   <tr
                     key={key}
@@ -2151,6 +2164,50 @@ export default function WebsiteProductsPanel({
                       </label>
                     </td>
                     <td className="px-2 py-2 text-right">
+                      <label className="inline-flex w-20 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50">
+                        <span className="select-none text-zinc-400">$</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="—"
+                          value={b2bValue}
+                          onChange={(e) =>
+                            setCostDrafts((prev) => ({
+                              ...prev,
+                              [costKey]: { ...prev[costKey], b2b: e.target.value },
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                          }}
+                          onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "b2b", savedCosts.b2bPrice)}
+                          className="w-full min-w-0 bg-transparent text-right outline-none"
+                        />
+                      </label>
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        placeholder="—"
+                        title="Minimum order quantity"
+                        value={moqValue}
+                        onChange={(e) =>
+                          setCostDrafts((prev) => ({
+                            ...prev,
+                            [costKey]: { ...prev[costKey], moq: e.target.value },
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "moq", savedCosts.moq)}
+                        className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
+                      />
+                    </td>
+                    <td className="px-2 py-2 text-right">
                       <input
                         type="number"
                         min={0}
@@ -2263,7 +2320,7 @@ export default function WebsiteProductsPanel({
               })}
               {filtered.length === 0 && !showAddonMatches && !showPosOnlyMatches && (
                 <tr>
-                  <td colSpan={13} className="px-6 py-8 text-center text-sm text-zinc-500">
+                  <td colSpan={15}className="px-6 py-8 text-center text-sm text-zinc-500">
                     {q ? "No products match your search." : "No website products yet."}
                   </td>
                 </tr>
