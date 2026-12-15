@@ -101,6 +101,9 @@ async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boo
         variationId: v ? v.id : null,
         title: p.title,
         titleKm: linked?.name_km ?? null,
+        // Storefront text, same for every size of a variable product.
+        description: p.description ?? null,
+        tasteNotes: p.taste_notes ?? null,
         weight: v?.weight ?? p.weight,
         unit: linked?.unit ?? null,
         imageUrl: v?.image_url ?? p.image_url,
