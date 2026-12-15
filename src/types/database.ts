@@ -203,7 +203,7 @@ export type WebsiteProductPurchaseCost = {
   total_override: number | null;
   // Wholesale price + minimum order quantity -- plain inputs, see migration 0115.
   b2b_price: number | null;
-  moq: number | null;
+  moq: string | null; // free text -- a number or words, see migration 0116
   updated_at: string;
 };
 

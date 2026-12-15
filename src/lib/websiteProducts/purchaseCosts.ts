@@ -24,7 +24,7 @@ export type PurchaseCostFields = {
   // Wholesale price + minimum order quantity (migration 0115) -- plain inputs,
   // not part of the cost maths.
   b2bPrice: number | null;
-  moq: number | null;
+  moq: string | null; // free text: a number or words ("12", "1 carton")
 };
 
 export const EMPTY_PURCHASE_COSTS: PurchaseCostFields = {
@@ -611,7 +611,7 @@ export async function setWebsitePurchaseCost(
     extra_money: number | null;
     total_override: number | null;
     b2b_price: number | null;
-    moq: number | null;
+    moq: string | null;
   }>
 ): Promise<void> {
   const { error } = await supabaseAdmin.from("website_product_purchase_costs").upsert(
