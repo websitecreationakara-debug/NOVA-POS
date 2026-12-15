@@ -991,7 +991,7 @@ export default function WebsiteProductsPanel({
     siteProductId: string,
     variationId: string,
     field: "original" | "total10" | "extra" | "total" | "b2b" | "moq",
-    currentValue: number | null
+    currentValue: number | string | null
   ) {
     const raw = costDrafts[costKey]?.[field];
     if (raw === undefined) return;
@@ -1006,11 +1006,27 @@ export default function WebsiteProductsPanel({
       });
 
     const trimmed = raw.trim();
-    const value = trimmed === "" ? null : field === "moq" ? Number(trimmed) : parseFloat(trimmed);
-    if (
-      (value !== null && (Number.isNaN(value) || value < 0 || (field === "moq" && !Number.isInteger(value)))) ||
-      value === currentValue
-    ) {
+    // MOQ is free text (a number or words, e.g. "12" or "1 carton"); the rest are amounts.
+    if (field === "moq") {
+      const text = trimmed === "" ? null : trimmed.slice(0, 60);
+      if (text === currentValue) {
+        clearField();
+        return;
+      }
+      startTransition(async () => {
+        try {
+          await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { moq: text });
+          router.refresh();
+        } catch (e) {
+          notify(e instanceof Error ? e.message : "Failed to save MOQ", "err");
+        } finally {
+          clearField();
+        }
+      });
+      return;
+    }
+    const value = trimmed === "" ? null : parseFloat(trimmed);
+    if ((value !== null && (Number.isNaN(value) || value < 0)) || value === currentValue) {
       clearField();
       return;
     }
@@ -1024,9 +1040,7 @@ export default function WebsiteProductsPanel({
             ? "extra_money"
             : field === "b2b"
               ? "b2b_price"
-              : field === "moq"
-                ? "moq"
-                : "total_override";
+              : "total_override";
     startTransition(async () => {
       try {
         await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { [dbField]: value });
@@ -1753,7 +1767,7 @@ export default function WebsiteProductsPanel({
                 </th>
                 <th className="w-24 px-2 py-2 text-right font-medium">Price</th>
                 <th className="w-24 px-2 py-2 text-right font-medium">B2B Price</th>
-                <th className="w-20 px-2 py-2 text-right font-medium">MOQ</th>
+                <th className="w-28 px-2 py-2 text-right font-medium">MOQ</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Stock</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Add Stock</th>
                 <th className="w-32 px-3 py-2 font-medium">Status</th>
@@ -2188,11 +2202,10 @@ export default function WebsiteProductsPanel({
                     </td>
                     <td className="px-2 py-2 text-right">
                       <input
-                        type="number"
-                        min={0}
-                        step={1}
+                        type="text"
+                        maxLength={60}
                         placeholder="—"
-                        title="Minimum order quantity"
+                        title="Minimum order quantity -- a number or words (e.g. 12, 1 carton)"
                         value={moqValue}
                         onChange={(e) =>
                           setCostDrafts((prev) => ({
@@ -2204,7 +2217,7 @@ export default function WebsiteProductsPanel({
                           if (e.key === "Enter") e.currentTarget.blur();
                         }}
                         onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "moq", savedCosts.moq)}
-                        className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
+                        className="w-24 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
                       />
                     </td>
                     <td className="px-2 py-2 text-right">

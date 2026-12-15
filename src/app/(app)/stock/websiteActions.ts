@@ -186,7 +186,7 @@ export async function setWebsitePurchaseCostAction(
     extra_money: number | null;
     total_override: number | null;
     b2b_price: number | null;
-    moq: number | null;
+    moq: string | null;
   }>
 ): Promise<void> {
   await requireStockAccess(true);
