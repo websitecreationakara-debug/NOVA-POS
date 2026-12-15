@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCatalogForBrandSlug } from "@/lib/supabase/queries";
 import { catalogForBrandSlug } from "@/lib/websiteProducts/catalogs";
-import { listWebsiteProducts } from "@/lib/websiteProducts/client";
+import { listWebsiteCategories, listWebsiteProducts } from "@/lib/websiteProducts/client";
 import {
   derivePurchaseCost,
   EMPTY_PURCHASE_COSTS,
@@ -42,8 +42,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "This site's catalog isn't connected" }, { status: 404 });
     }
     try {
-      const products = await loadSiteProducts(site, includeCosts);
-      return NextResponse.json({ site, count: products.length, products });
+      const [products, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+      return NextResponse.json({ site, count: products.length, categories, products });
     } catch (e) {
       return NextResponse.json({ error: e instanceof Error ? e.message : "Failed to load products" }, { status: 500 });
     }
@@ -52,25 +52,43 @@ export async function GET(request: NextRequest) {
   // All businesses. One that is down or not connected is reported under `errors`
   // instead of failing the other two.
   type SiteProducts = Awaited<ReturnType<typeof loadSiteProducts>>;
+  type SiteCategories = Awaited<ReturnType<typeof loadSiteCategories>>;
   const results = await Promise.all(
-    VALID_SITES.map(async (site): Promise<{ site: string; products?: SiteProducts; error?: string }> => {
+    VALID_SITES.map(async (site): Promise<{ site: string; products?: SiteProducts; categories?: SiteCategories; error?: string }> => {
       if (!catalogForBrandSlug(site)) return { site, error: "catalog isn't connected" };
       try {
-        return { site, products: await loadSiteProducts(site, includeCosts) };
+        const [products, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+        return { site, products, categories };
       } catch (e) {
         return { site, error: e instanceof Error ? e.message : "Failed to load products" };
       }
     })
   );
 
-  const sites: Record<string, { count: number; products: SiteProducts }> = {};
+  const sites: Record<string, { count: number; categories: SiteCategories; products: SiteProducts }> = {};
   const errors: Record<string, string> = {};
   for (const r of results) {
-    if (r.products) sites[r.site] = { count: r.products.length, products: r.products };
+    if (r.products) sites[r.site] = { count: r.products.length, categories: r.categories ?? [], products: r.products };
     else errors[r.site] = r.error ?? "Failed to load products";
   }
   const count = Object.values(sites).reduce((n, s) => n + s.count, 0);
   return NextResponse.json({ count, sites, ...(Object.keys(errors).length > 0 ? { errors } : {}) });
+}
+
+// The business's categories, the same list Stock's category chips use: the
+// storefront's live list (with parent/child links) when its categories endpoint
+// is set up, else the hand-maintained labels in catalogs.ts (flat, no parents).
+// Never fails the whole request -- worst case the list is empty.
+async function loadSiteCategories(site: ProductSiteLink["site"]) {
+  const catalog = catalogForBrandSlug(site);
+  if (!catalog) return [];
+  try {
+    const live = await listWebsiteCategories(catalog.id);
+    if (live.length > 0) return live.map((c) => ({ id: c.id, name: c.name, parentId: c.parent_id }));
+  } catch {
+    // fall through to the hardcoded labels
+  }
+  return (catalog.categories ?? []).map((c) => ({ id: c.id, name: c.label, parentId: null as string | null }));
 }
 
 async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boolean) {
@@ -100,6 +118,7 @@ async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boo
         id: p.id,
         variationId: v ? v.id : null,
         title: p.title,
+        categoryId: p.category_id ?? null,
         titleKm: linked?.name_km ?? null,
         // Storefront text, same for every size of a variable product.
         description: p.description ?? null,
