@@ -107,7 +107,12 @@ async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boo
   }
 
   return websiteProducts.flatMap((p) => {
-    const sizes = p.variations && p.variations.length > 0 ? p.variations : [null];
+    // Same rule as Stock's table (toEntries in WebsiteProductsPanel.tsx): sizes only count for a
+    // "variable"/"variant" product. A product that was switched to a simple one can still carry
+    // old sizes; Stock shows it as one row and saves its B2B price / MOQ under the product alone,
+    // so reading them per size here would return stale values.
+    const isVariable = p.type === "variable" || p.type === "variant";
+    const sizes = isVariable && p.variations && p.variations.length > 0 ? p.variations : [null];
     return sizes.map((v) => {
       const key = purchaseCostKey(p.id, v ? v.id : "");
       const linked = posByKey.get(key) ?? null;
