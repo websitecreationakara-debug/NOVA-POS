@@ -123,3 +123,20 @@ export function rangeLabel(fromDate: string, toDate: string): string {
   if (fromDate === toDate) return fromDate === today ? "Today" : fromDate;
   return `${fromDate} – ${toDate}`;
 }
+
+// The period just before [fromDate, toDate], for "vs last ..." comparisons: the day before, the previous
+// week / month / quarter / year, or -- for a custom day range -- the same number of days right before it.
+export function previousRange(
+  mode: RangeMode,
+  fromDate: string,
+  toDate: string
+): { from: string; to: string; label: string } {
+  const prevEnd = addDaysIso(fromDate, -1);
+  if (mode === "week") return { ...weekRange(prevEnd), label: "last week" };
+  if (mode === "month") return { ...monthRange(prevEnd.slice(0, 7)), label: "last month" };
+  if (mode === "quarter") return { ...quarterRange(quarterOf(prevEnd)), label: "last quarter" };
+  if (mode === "year") return { ...yearRange(prevEnd.slice(0, 4)), label: "last year" };
+  if (fromDate === toDate) return { from: prevEnd, to: prevEnd, label: "last day" };
+  const days = Math.round((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000) + 1;
+  return { from: addDaysIso(fromDate, -days), to: prevEnd, label: "previous period" };
+}

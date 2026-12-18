@@ -5,6 +5,8 @@ import { getBrands, getInvoice } from "@/lib/supabase/queries";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import OrderStatusControl from "@/components/OrderStatusControl";
 import OrderEditor from "@/components/OrderEditor";
+import { SITE_LABEL } from "@/lib/site-sync";
+import type { ProductSiteLink } from "@/types/database";
 import InvoiceNumberEditor from "@/components/InvoiceNumberEditor";
 import DeleteOrderButton from "@/components/DeleteOrderButton";
 
@@ -105,6 +107,8 @@ export default async function OrderDetailPage({
           deliveryLabel={deliveryLabel}
           deliveryAt={order.delivery_at}
           paymentMethod={order.payment_method}
+          orderSource={order.order_source ?? "in_store"}
+          websiteLabel={order.channel === "online" && order.site ? (SITE_LABEL[order.site as ProductSiteLink["site"]] ?? order.site) : null}
           discount={order.discount}
           deliveryFee={order.delivery_fee}
           note={order.note ?? ""}
