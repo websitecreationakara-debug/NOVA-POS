@@ -54,7 +54,6 @@ const MARKETING_LINKS = [
   { tab: "crm-charts", label: "CRM Charts", page: "marketing.crm-charts" as PageKey },
   { tab: "product-insight", label: "Product Insight", page: "marketing.product-insight" as PageKey },
   { tab: "cost-control", label: "Cost Control", page: "marketing.cost-control" as PageKey },
-  { tab: "broadcast", label: "Broadcast", page: "marketing.broadcast" as PageKey },
 ];
 
 // Mirrors AccountanceTab from src/app/(app)/accountance/page.tsx -- kept as
@@ -64,14 +63,6 @@ const ACCOUNTANCE_LINKS = [
   { tab: "expenses", label: "Expense & Accounts Payable", page: "accountance.expenses" as PageKey },
   { tab: "reports", label: "Financial Reporting & P&L", page: "accountance.reports" as PageKey },
   { tab: "cogs", label: "COGS & Margin Tracking", page: "accountance.cogs" as PageKey },
-];
-
-// Pages under Stock, listed below it in the sidebar. They live under /stock, so they follow the
-// same access as Stock itself.
-const STOCK_LINKS = [
-  { href: "/stock/ledger", label: "Daily Ledger", page: "stock.ledger" as PageKey },
-  { href: "/stock/invoices", label: "Supplier Invoices", page: "stock.invoices" as PageKey },
-  { href: "/stock/reorder", label: "Reorder Suggestions", page: "stock.reorder" as PageKey },
 ];
 
 // Remembered per browser so the sidebar stays how the staff member left it.
@@ -112,15 +103,6 @@ export default function Sidebar({ role, access }: { role: string; access: PageAc
   const canOpen = (page: PageKey) => levelForPage(role, access, page) !== "none";
   const accountanceHref = firstVisibleHref(role, access, "accountance");
   const showAccountance = accountanceHref !== null;
-
-  // Stock's sub-list opens the same way as Accountance's above.
-  const isOnStock = pathname.startsWith("/stock");
-  const [stockOpen, setStockOpen] = useState(isOnStock);
-  const [wasOnStock, setWasOnStock] = useState(isOnStock);
-  if (isOnStock !== wasOnStock) {
-    setWasOnStock(isOnStock);
-    if (isOnStock) setStockOpen(true);
-  }
 
   // Collapsed = icons only. Read from storage after mount (the server can't
   // know it), so a collapsed sidebar briefly renders open on a fresh load.
@@ -261,46 +243,6 @@ export default function Sidebar({ role, access }: { role: string; access: PageAc
           .filter((item) => item.group === null || firstVisibleHref(role, access, item.group) !== null)
           .map((item) => {
             const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            if (item.href === "/stock") {
-              return (
-                <div key={item.href}>
-                  <div
-                    className={`flex items-center gap-3 rounded-lg text-sm font-medium transition-colors ${
-                      collapsed ? "justify-center px-3" : "pr-2 pl-3"
-                    } ${isActive ? NAV_ACTIVE : "text-muted-foreground hover:bg-muted"}`}
-                  >
-                    <Link
-                      href={firstVisibleHref(role, access, "stock") ?? item.href}
-                      title={collapsed ? item.label : undefined}
-                      className={`flex items-center gap-3 py-2.5 ${collapsed ? "" : "flex-1"}`}
-                    >
-                      <item.icon className="size-4" />
-                      {!collapsed && item.label}
-                    </Link>
-                    {!collapsed && (
-                      <button
-                        type="button"
-                        onClick={() => setStockOpen((open) => !open)}
-                        aria-expanded={stockOpen}
-                        aria-label={stockOpen ? "Collapse Stock" : "Expand Stock"}
-                        className={`rounded p-1 ${isActive ? "hover:bg-white/20" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
-                      >
-                        <ChevronDown className={`size-4 transition-transform ${stockOpen ? "rotate-180" : ""}`} />
-                      </button>
-                    )}
-                  </div>
-                  {stockOpen && !collapsed && (
-                    <div className="mt-1 flex flex-col gap-0.5 border-l border-border pl-4">
-                      {STOCK_LINKS.filter((l) => canOpen(l.page)).map((l) => (
-                        <Link key={l.href} href={l.href} className={subLinkClass(pathname.startsWith(l.href))}>
-                          {l.label}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            }
             return (
               <Link
                 key={item.href}

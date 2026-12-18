@@ -9,9 +9,6 @@ export type PageGroup = "sales" | "stock" | "orders" | "accountance" | "marketin
 export type PageKey =
   | "sales"
   | "stock"
-  | "stock.ledger"
-  | "stock.invoices"
-  | "stock.reorder"
   | "orders"
   | "accountance.expenses"
   | "accountance.reports"
@@ -19,8 +16,7 @@ export type PageKey =
   | "marketing.crm"
   | "marketing.crm-charts"
   | "marketing.product-insight"
-  | "marketing.cost-control"
-  | "marketing.broadcast";
+  | "marketing.cost-control";
 export type PageAccess = Record<PageKey, AccessLevel>;
 export type RolePermissions = Record<StaffRole, PageAccess>;
 
@@ -37,9 +33,6 @@ export const GROUP_LABELS: Record<PageGroup, string> = {
 export const PAGES: { key: PageKey; group: PageGroup; label: string; href: string }[] = [
   { key: "sales", group: "sales", label: "Sales", href: "/sales" },
   { key: "stock", group: "stock", label: "Stock", href: "/stock" },
-  { key: "stock.ledger", group: "stock", label: "Daily Ledger", href: "/stock/ledger" },
-  { key: "stock.invoices", group: "stock", label: "Supplier Invoices", href: "/stock/invoices" },
-  { key: "stock.reorder", group: "stock", label: "Reorder Suggestions", href: "/stock/reorder" },
   { key: "orders", group: "orders", label: "Orders", href: "/orders" },
   { key: "accountance.expenses", group: "accountance", label: "Expense & Accounts Payable", href: "/accountance?tab=expenses" },
   { key: "accountance.reports", group: "accountance", label: "Financial Reporting & P&L", href: "/accountance?tab=reports" },
@@ -48,7 +41,6 @@ export const PAGES: { key: PageKey; group: PageGroup; label: string; href: strin
   { key: "marketing.crm-charts", group: "marketing", label: "CRM Charts", href: "/marketing?tab=crm-charts" },
   { key: "marketing.product-insight", group: "marketing", label: "Product Insight", href: "/marketing?tab=product-insight" },
   { key: "marketing.cost-control", group: "marketing", label: "Cost Control", href: "/marketing?tab=cost-control" },
-  { key: "marketing.broadcast", group: "marketing", label: "Broadcast", href: "/marketing?tab=broadcast" },
 ];
 
 // Roles whose access an admin can change. Admin always has full access.
@@ -75,7 +67,6 @@ const MARKETING_TABS: Record<string, PageKey> = {
   "crm-charts": "marketing.crm-charts",
   "product-insight": "marketing.product-insight",
   "cost-control": "marketing.cost-control",
-  broadcast: "marketing.broadcast",
 };
 const ACCOUNTANCE_TABS: Record<string, PageKey> = {
   expenses: "accountance.expenses",
@@ -89,9 +80,6 @@ export function pageForUrl(pathname: string, tab: string | null): PageKey | "ope
   if (pathname === "/" || pathname.startsWith("/invoice")) return "open";
   if (pathname.startsWith("/sales")) return "sales";
   if (pathname.startsWith("/orders")) return "orders";
-  if (pathname.startsWith("/stock/ledger")) return "stock.ledger";
-  if (pathname.startsWith("/stock/invoices")) return "stock.invoices";
-  if (pathname.startsWith("/stock/reorder")) return "stock.reorder";
   if (pathname.startsWith("/stock")) return "stock";
   if (pathname.startsWith("/accountance/margin")) return "accountance.cogs";
   if (pathname.startsWith("/accountance")) return ACCOUNTANCE_TABS[tab ?? ""] ?? "accountance.expenses";
