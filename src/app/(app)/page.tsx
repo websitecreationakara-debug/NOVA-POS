@@ -25,8 +25,7 @@ import {
   getOrdersList,
   getWebsiteProductTotal,
 } from "@/lib/supabase/queries";
-import { rangeLabel, resolveRange } from "@/lib/dateRange";
-import { ppDay } from "@/lib/phnomPenhTime";
+import { previousRange, rangeLabel, resolveRange, type RangeMode } from "@/lib/dateRange";
 import DashboardRangeBar from "./DashboardRangeBar";
 import PeriodBarChart from "./PeriodBarChart";
 import RecentOrdersRows from "./RecentOrdersRows";
@@ -40,28 +39,28 @@ function formatMoney(n: number) {
   return formatUsd(n);
 }
 
-// Percent change of the last 7 days vs the 7 days before that, from the
-// per-day series the dashboard already loads. null = not enough history.
-function weekTrend(daily: { date: string; total: number }[]): number | null {
-  const day = 86_400_000;
-  const now = Date.now();
-  const key = (t: number) => ppDay(new Date(t).toISOString());
-  const recent = new Set<string>();
-  const prior = new Set<string>();
-  for (let i = 0; i < 7; i++) recent.add(key(now - i * day));
-  for (let i = 7; i < 14; i++) prior.add(key(now - i * day));
+// Percent change of the selected period vs the one just before it (see previousRange), from the
+// per-day series the dashboard already loads. null = nothing to compare with.
+function periodTrend(
+  daily: { date: string; total: number }[],
+  mode: RangeMode,
+  fromDate: string,
+  toDate: string
+): { pct: number; label: string } | null {
+  const prev = previousRange(mode, fromDate, toDate);
   let r = 0;
   let p = 0;
   for (const d of daily) {
-    if (recent.has(d.date)) r += d.total;
-    else if (prior.has(d.date)) p += d.total;
+    if (d.date >= fromDate && d.date <= toDate) r += d.total;
+    else if (d.date >= prev.from && d.date <= prev.to) p += d.total;
   }
-  if (p === 0) return r > 0 ? 100 : null;
-  return ((r - p) / p) * 100;
+  if (p === 0) return r > 0 ? { pct: 100, label: prev.label } : null;
+  return { pct: ((r - p) / p) * 100, label: prev.label };
 }
 
-function Trend({ pct }: { pct: number | null }) {
-  if (pct === null) return null;
+function Trend({ trend }: { trend: { pct: number; label: string } | null }) {
+  if (trend === null) return null;
+  const { pct } = trend;
   const up = pct >= 0;
   const Icon = up ? TrendingUp : TrendingDown;
   return (
@@ -72,7 +71,7 @@ function Trend({ pct }: { pct: number | null }) {
     >
       <Icon className="size-3.5" />
       {up ? "+" : ""}
-      {pct.toFixed(1)}% vs last week
+      {pct.toFixed(1)}% vs {trend.label}
     </p>
   );
 }
@@ -241,7 +240,7 @@ export default async function Home({
       value: formatMoney(stats.totalRevenue),
       icon: DollarSign,
       tint: "bg-amber-400/15 text-amber-600 dark:text-amber-400",
-      trend: weekTrend(stats.dailyRevenue),
+      trend: periodTrend(stats.dailyRevenue, mode, fromDate, toDate),
       href: accountanceHref("reports"),
     },
     {
@@ -249,7 +248,7 @@ export default async function Home({
       value: formatCount(stats.orderCount),
       icon: ShoppingCart,
       tint: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-      trend: weekTrend(stats.dailyOrders),
+      trend: periodTrend(stats.dailyOrders, mode, fromDate, toDate),
       href: ordersHref,
     },
     {
@@ -367,7 +366,7 @@ export default async function Home({
               {s.label}
             </p>
             <p className="font-display mt-1 text-2xl font-bold">{s.value}</p>
-            <Trend pct={s.trend} />
+            <Trend trend={s.trend} />
           </Link>
         ))}
       </div>

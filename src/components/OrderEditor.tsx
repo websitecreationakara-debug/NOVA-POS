@@ -12,6 +12,7 @@ import {
 } from "@/app/(app)/sales/actions";
 import { notifyOrdersChanged } from "@/lib/ordersChanged";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/paymentMethods";
+import { ORDER_SOURCE_LABELS, type OrderSource } from "@/lib/orderSource";
 import { khmerNameWeight } from "@/lib/weight";
 import { formatUsd } from "@/lib/formatNumber";
 
@@ -74,6 +75,8 @@ export default function OrderEditor({
   deliveryLabel,
   deliveryAt,
   paymentMethod,
+  orderSource,
+  websiteLabel,
   discount,
   deliveryFee,
   note,
@@ -88,6 +91,10 @@ export default function OrderEditor({
   deliveryLabel: string | null;
   deliveryAt: string | null;
   paymentMethod: PaymentMethod | null;
+  // Where the customer came from (POS orders), e.g. Meta / TikTok / Telegram.
+  orderSource: OrderSource;
+  // Set for a website order: the storefront it came in through (then the source is not editable).
+  websiteLabel: string | null;
   discount: number;
   deliveryFee: number;
   note: string;
@@ -120,6 +127,7 @@ export default function OrderEditor({
   const [dDeliveryAt, setDDeliveryAt] = useState("");
   const [dPaymentMethod, setDPaymentMethod] = useState<PaymentMethod | "">("");
   const [dNote, setDNote] = useState("");
+  const [dOrderSource, setDOrderSource] = useState<OrderSource>(orderSource);
   // Existing customer picked from the suggestions (the order moves onto them).
   const [dCustomerId, setDCustomerId] = useState<string | undefined>();
   const [suggestions, setSuggestions] = useState<CustomerSuggestion[]>([]);
@@ -184,6 +192,7 @@ export default function OrderEditor({
     setDDeliveryAt(deliveryAt ? isoToLocalMinute(deliveryAt) : "");
     setDPaymentMethod(paymentMethod ?? "");
     setDNote(note);
+    setDOrderSource(orderSource);
     setDCustomerId(undefined);
     setSuggestions([]);
     setSuggestFor(null);
@@ -267,6 +276,7 @@ export default function OrderEditor({
         deliveryAt: dDeliveryAt ? new Date(dDeliveryAt).toISOString() : "",
         paymentMethod: dPaymentMethod,
         note: dNote,
+        orderSource: websiteLabel ? undefined : dOrderSource,
       });
       notifyOrdersChanged();
       setEditing(false);
@@ -432,6 +442,26 @@ export default function OrderEditor({
             )}
           </div>
         )}
+        <div>
+          <p className="mb-1 text-muted-foreground">Customer source</p>
+          {editing && !websiteLabel ? (
+            <select
+              value={dOrderSource}
+              onChange={(e) => setDOrderSource(e.target.value as OrderSource)}
+              className={selectCls}
+            >
+              {(Object.keys(ORDER_SOURCE_LABELS) as OrderSource[]).map((src) => (
+                <option key={src} value={src}>
+                  {ORDER_SOURCE_LABELS[src]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="font-medium">
+              {websiteLabel ? `Website ${websiteLabel}` : (ORDER_SOURCE_LABELS[orderSource] ?? "—")}
+            </p>
+          )}
+        </div>
         {(editing || note) && (
           <div className="col-span-2 sm:col-span-3">
             <p className="mb-1 text-muted-foreground">Description</p>
