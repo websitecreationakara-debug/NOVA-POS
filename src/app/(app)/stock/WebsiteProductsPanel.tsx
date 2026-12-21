@@ -10,6 +10,7 @@ import {
   Download,
   Pencil,
   RefreshCw,
+  Tag,
   Trash2,
   TriangleAlert,
   X,
@@ -54,17 +55,12 @@ import {
   uploadWebsiteImageAction,
   setProductImageAction,
 } from "./websiteActions";
-import { formatUsd } from "@/lib/formatNumber";
 
 // Looked-up POS product for one entry (a simple product or one size of a
 // "variable" one), keyed by `${site_product_id}::${variation_id}` -- "" for
 // variation_id on a simple product's own link.
 function posEntryKey(siteProductId: string, variationId: string): string {
   return `${siteProductId}::${variationId}`;
-}
-
-function formatMoney(n: number): string {
-  return formatUsd(n);
 }
 
 // How often to re-pull the storefront catalog so edits made on the website (or
@@ -358,7 +354,7 @@ export default function WebsiteProductsPanel({
   // inputs (Purchase Cost is always derived; Total is too unless its own
   // override is set -- see derivePurchaseCost).
   const [costDrafts, setCostDrafts] = useState<
-    Record<string, { original?: string; total10?: string; extra?: string; total?: string }>
+    Record<string, { original?: string; total10?: string; extra?: string; total?: string; b2b?: string; moq?: string; sku?: string }>
   >({});
 
   const posByEntryKey = useMemo(() => {
@@ -990,8 +986,8 @@ export default function WebsiteProductsPanel({
     costKey: string,
     siteProductId: string,
     variationId: string,
-    field: "original" | "total10" | "extra" | "total",
-    currentValue: number | null
+    field: "original" | "total10" | "extra" | "total" | "b2b" | "moq" | "sku",
+    currentValue: number | string | null
   ) {
     const raw = costDrafts[costKey]?.[field];
     if (raw === undefined) return;
@@ -1006,6 +1002,25 @@ export default function WebsiteProductsPanel({
       });
 
     const trimmed = raw.trim();
+    // MOQ (a number or words, e.g. "12" or "1 carton") and SKU are free text; the rest are amounts.
+    if (field === "moq" || field === "sku") {
+      const text = trimmed === "" ? null : trimmed.slice(0, 60);
+      if (text === currentValue) {
+        clearField();
+        return;
+      }
+      startTransition(async () => {
+        try {
+          await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { [field]: text });
+          router.refresh();
+        } catch (e) {
+          notify(e instanceof Error ? e.message : `Failed to save ${field === "sku" ? "SKU" : "MOQ"}`, "err");
+        } finally {
+          clearField();
+        }
+      });
+      return;
+    }
     const value = trimmed === "" ? null : parseFloat(trimmed);
     if ((value !== null && (Number.isNaN(value) || value < 0)) || value === currentValue) {
       clearField();
@@ -1019,7 +1034,9 @@ export default function WebsiteProductsPanel({
           ? "total_cost_10pct"
           : field === "extra"
             ? "extra_money"
-            : "total_override";
+            : field === "b2b"
+              ? "b2b_price"
+              : "total_override";
     startTransition(async () => {
       try {
         await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { [dbField]: value });
@@ -1128,7 +1145,8 @@ export default function WebsiteProductsPanel({
       (!q ||
         p.title.toLowerCase().includes(q) ||
         (weight ?? "").toLowerCase().includes(q) ||
-        (p.taste_notes ?? "").toLowerCase().includes(q)) &&
+        (p.taste_notes ?? "").toLowerCase().includes(q) ||
+        (purchaseCosts?.[purchaseCostKey(p.id, v ? v.id : "")]?.sku ?? "").toLowerCase().includes(q)) &&
       (!categoryFilter ||
         (categoryFilter === "__none__"
           ? !p.category_id
@@ -1162,7 +1180,10 @@ export default function WebsiteProductsPanel({
   // Linked POS product's cost_price per addon -- the Total box's fallback -- and
   // its Khmer name / scale, for the addon Edit box.
   const addonFallbackCosts: Record<string, number> = {};
-  const addonLinkedDetails: Record<string, { nameKm: string; unit: string; unitKm: string }> = {};
+  const addonLinkedDetails: Record<
+    string,
+    { nameKm: string; unit: string; unitKm: string; weightGrams: string }
+  > = {};
   for (const a of addons ?? []) {
     const linked = posByEntryKey.get(posEntryKey(a.id, ""));
     if (linked?.cost_price != null) addonFallbackCosts[a.id] = linked.cost_price;
@@ -1171,6 +1192,7 @@ export default function WebsiteProductsPanel({
         nameKm: linked.name_km ?? "",
         unit: linked.unit,
         unitKm: linked.unit_km ?? "",
+        weightGrams: linked.weight_grams != null ? String(linked.weight_grams) : "",
       };
     }
   }
@@ -1729,22 +1751,24 @@ export default function WebsiteProductsPanel({
                 </th>
                 <th className="w-14 px-3 py-2 font-medium">Image</th>
                 <th className="w-[14rem] max-w-[14rem] min-w-[12rem] px-3 py-2 font-medium">Product</th>
-                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
                   Original Cost
                 </th>
-                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
                   Total Cost 10%
                 </th>
-                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:bg-white/[.02]">
                   Purchase Cost
                 </th>
-                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+                <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
                   Extra Cost
                 </th>
-                <th className="w-[6.5rem] border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium dark:border-white/[.145] dark:bg-white/[.02]">
+                <th className="w-[6.5rem] border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:border-white/[.145] dark:bg-white/[.02]">
                   Total
                 </th>
-                <th className="w-24 px-2 py-2 text-right font-medium">Price</th>
+                <th className="w-24 px-2 py-2 text-right font-medium text-success">Price</th>
+                <th className="w-24 px-2 py-2 text-right font-medium text-success">B2B Price</th>
+                <th className="w-28 px-2 py-2 text-right font-medium">MOQ</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Stock</th>
                 <th className="w-20 px-2 py-2 text-right font-medium">Add Stock</th>
                 <th className="w-32 px-3 py-2 font-medium">Status</th>
@@ -1793,6 +1817,11 @@ export default function WebsiteProductsPanel({
                 const totalValue =
                   costDrafts[costKey]?.total ??
                   (savedCosts.totalOverride === null ? "" : String(savedCosts.totalOverride));
+                const b2bValue =
+                  costDrafts[costKey]?.b2b ?? (savedCosts.b2bPrice === null ? "" : String(savedCosts.b2bPrice));
+                const moqValue =
+                  costDrafts[costKey]?.moq ?? (savedCosts.moq === null ? "" : String(savedCosts.moq));
+                const skuValue = costDrafts[costKey]?.sku ?? savedCosts.sku ?? "";
                 return (
                   <tr
                     key={key}
@@ -1848,6 +1877,29 @@ export default function WebsiteProductsPanel({
                       />
                       {weight && <span className="shrink-0 text-xs text-zinc-400">{weight}</span>}
                       </div>
+                      {/* SKU box, between the English and Khmer names. Saves on blur / Enter. */}
+                      <label className="group mt-1 flex w-full min-w-0 items-center gap-1.5 rounded-lg bg-zinc-100 px-2 py-1 ring-1 ring-inset ring-black/[.06] transition focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] hover:bg-zinc-200/70 dark:bg-muted dark:ring-border dark:focus-within:bg-zinc-900 dark:hover:bg-muted">
+                        <Tag className="size-3 shrink-0 text-brand/60 group-focus-within:text-[var(--brand)]" aria-hidden />
+                        <input
+                          type="text"
+                          maxLength={60}
+                          placeholder="SKU"
+                          title="SKU"
+                          aria-label={`SKU of ${p.title}`}
+                          value={skuValue}
+                          onChange={(e) =>
+                            setCostDrafts((prev) => ({
+                              ...prev,
+                              [costKey]: { ...prev[costKey], sku: e.target.value },
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                          }}
+                          onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "sku", savedCosts.sku)}
+                          className="w-full min-w-0 bg-transparent font-mono text-[11px] font-medium tracking-wide text-foreground/80 outline-none placeholder:font-sans placeholder:font-normal placeholder:text-muted-foreground focus:text-zinc-800 dark:text-zinc-400 dark:focus:text-zinc-100"
+                        />
+                      </label>
                       {/* The saved translations (Edit button), so it's visible at a glance
                           which products already have them: Khmer name with its scale
                           next to it. */}
@@ -2016,8 +2068,8 @@ export default function WebsiteProductsPanel({
                       )}
                     </td>
                     <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
-                      <label className="inline-flex w-16 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50">
-                        <span className="select-none text-zinc-400">$</span>
+                      <label className="inline-flex w-16 items-center gap-1 rounded-lg bg-brand/[.14] ring-1 ring-inset ring-brand/30 transition hover:bg-brand/[.22] dark:bg-brand/25 dark:ring-brand/40 dark:hover:bg-brand/25 focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm tabular-nums">
+                        <span className="select-none text-brand/70">$</span>
                         <input
                           type="number"
                           min={0}
@@ -2041,8 +2093,8 @@ export default function WebsiteProductsPanel({
                       </label>
                     </td>
                     <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
-                      <label className="inline-flex w-16 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50">
-                        <span className="select-none text-zinc-400">$</span>
+                      <label className="inline-flex w-16 items-center gap-1 rounded-lg bg-brand/[.14] ring-1 ring-inset ring-brand/30 transition hover:bg-brand/[.22] dark:bg-brand/25 dark:ring-brand/40 dark:hover:bg-brand/25 focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm tabular-nums">
+                        <span className="select-none text-brand/70">$</span>
                         <input
                           type="number"
                           min={0}
@@ -2065,12 +2117,17 @@ export default function WebsiteProductsPanel({
                         />
                       </label>
                     </td>
-                    <td className="bg-black/[.015] px-2 py-2 text-right tabular-nums text-zinc-500 dark:bg-white/[.02]">
-                      {purchaseCost === null ? "—" : formatMoney(purchaseCost)}
+                    <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
+                      {/* Derived (average of the two boxes before it), so read-only -- same
+                          box as its neighbours. */}
+                      <div className="inline-flex min-w-16 items-center justify-between gap-1 rounded-lg bg-zinc-100 px-2 py-1 text-sm tabular-nums text-foreground/70 ring-1 ring-inset ring-black/[.06] dark:bg-muted dark:ring-border">
+                        <span className="select-none text-muted-foreground">$</span>
+                        <span>{purchaseCost === null ? "—" : purchaseCost.toFixed(2)}</span>
+                      </div>
                     </td>
                     <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
-                      <label className="inline-flex w-16 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50">
-                        <span className="select-none text-zinc-400">$</span>
+                      <label className="inline-flex w-16 items-center gap-1 rounded-lg bg-brand/[.14] ring-1 ring-inset ring-brand/30 transition hover:bg-brand/[.22] dark:bg-brand/25 dark:ring-brand/40 dark:hover:bg-brand/25 focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm tabular-nums">
+                        <span className="select-none text-brand/70">$</span>
                         <input
                           type="number"
                           min={0}
@@ -2096,9 +2153,9 @@ export default function WebsiteProductsPanel({
                     <td className="border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right dark:border-white/[.145] dark:bg-white/[.02]">
                       <label
                         title="Manual override -- wins over Purchase Cost + Extra Cost, and works even when Original Cost / Total Cost 10% aren't filled in"
-                        className="inline-flex w-[5.5rem] items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm font-medium tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50"
+                        className="inline-flex w-[5.5rem] items-center gap-1 rounded-lg bg-zinc-100 ring-1 ring-inset ring-black/[.06] transition hover:bg-zinc-200/70 dark:bg-muted dark:ring-border dark:hover:bg-muted focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm font-medium tabular-nums"
                       >
-                        <span className="select-none text-zinc-400">$</span>
+                        <span className="select-none text-muted-foreground">$</span>
                         <input
                           type="number"
                           min={0}
@@ -2128,9 +2185,9 @@ export default function WebsiteProductsPanel({
                     <td className="px-2 py-2 text-right">
                       <label
                         title={editTitle}
-                        className="inline-flex w-20 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50"
+                        className="inline-flex w-20 items-center gap-1 rounded-lg bg-success-bg ring-1 ring-inset ring-success/20 transition hover:bg-success-bg dark:bg-success-bg dark:ring-success/30 dark:hover:bg-success-bg focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm"
                       >
-                        <span className="select-none text-zinc-400">$</span>
+                        <span className="select-none text-success/70">$</span>
                         <input
                           type="number"
                           min={0}
@@ -2151,6 +2208,49 @@ export default function WebsiteProductsPanel({
                       </label>
                     </td>
                     <td className="px-2 py-2 text-right">
+                      <label className="inline-flex w-20 items-center gap-1 rounded-lg bg-success-bg ring-1 ring-inset ring-success/20 transition hover:bg-success-bg dark:bg-success-bg dark:ring-success/30 dark:hover:bg-success-bg focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900 px-2 py-1 text-sm tabular-nums">
+                        <span className="select-none text-success/70">$</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="—"
+                          value={b2bValue}
+                          onChange={(e) =>
+                            setCostDrafts((prev) => ({
+                              ...prev,
+                              [costKey]: { ...prev[costKey], b2b: e.target.value },
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                          }}
+                          onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "b2b", savedCosts.b2bPrice)}
+                          className="w-full min-w-0 bg-transparent text-right outline-none"
+                        />
+                      </label>
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        placeholder="—"
+                        title="Minimum order quantity -- a number or words (e.g. 12, 1 carton)"
+                        value={moqValue}
+                        onChange={(e) =>
+                          setCostDrafts((prev) => ({
+                            ...prev,
+                            [costKey]: { ...prev[costKey], moq: e.target.value },
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "moq", savedCosts.moq)}
+                        className="rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 w-24 px-2 py-1 text-right text-sm focus:outline-none"
+                      />
+                    </td>
+                    <td className="px-2 py-2 text-right">
                       <input
                         type="number"
                         min={0}
@@ -2168,7 +2268,7 @@ export default function WebsiteProductsPanel({
                           }
                           clearDraft(editId, "stock");
                         }}
-                        className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
+                        className="rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 w-16 px-2 py-1 text-right text-sm tabular-nums focus:outline-none"
                       />
                     </td>
                     <td className="px-2 py-2 text-right">
@@ -2189,7 +2289,7 @@ export default function WebsiteProductsPanel({
                           if (e.key === "Enter") e.currentTarget.blur();
                         }}
                         onBlur={() => applyAddStock(editId, p, v, linked, currentStock)}
-                        className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
+                        className="rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 w-16 px-2 py-1 text-right text-sm tabular-nums focus:outline-none"
                       />
                     </td>
                     <td className="px-3 py-2">
@@ -2263,7 +2363,7 @@ export default function WebsiteProductsPanel({
               })}
               {filtered.length === 0 && !showAddonMatches && !showPosOnlyMatches && (
                 <tr>
-                  <td colSpan={13} className="px-6 py-8 text-center text-sm text-zinc-500">
+                  <td colSpan={15}className="px-6 py-8 text-center text-sm text-zinc-500">
                     {q ? "No products match your search." : "No website products yet."}
                   </td>
                 </tr>

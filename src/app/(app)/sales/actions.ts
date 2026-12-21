@@ -2,7 +2,7 @@
 
 import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/supabase/auth-server";
+import { getSessionUser, requireEdit } from "@/lib/supabase/auth-server";
 import { pushStockToSites } from "@/lib/site-sync";
 import { getLinkedStockCost10pcts } from "@/lib/websiteProducts/purchaseCosts";
 import { sendCrmCustomerEvent, sendCrmLeadEvent, sendPurchaseEvent } from "@/lib/metaConversions";
@@ -254,6 +254,8 @@ export async function chargeOrder(input: {
   // How the order was placed -- in_store (default), telegram, or meta.
   orderSource?: OrderSource;
 }): Promise<ChargeResult> {
+  // Before anything is looked up or created: a read-only role can look at Sales but not sell.
+  await requireEdit("sales");
   const {
     brandId,
     lines,

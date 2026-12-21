@@ -11,6 +11,8 @@ import {
   ChevronRight,
   CreditCard,
   Eye,
+  ArrowDown,
+  ArrowUp,
   EyeOff,
   Info,
   Pencil,
@@ -40,7 +42,7 @@ import { computeGrossMargin } from "@/lib/cogs";
 import { addExpenseAction, getWasteItemsAction, setProductAdsExpenseAction, updateExpenseAction } from "./actions";
 import { setMarginSoldAtCostAction, setMarginUnitCostAction, setProductPriceAction } from "../stock/actions";
 import { ppDay, ppHour, ppToday } from "@/lib/phnomPenhTime";
-import { exportAccountancePdf } from "@/lib/exportAccountancePdf";
+import { exportAccountancePdf, exportMarginReportPdf } from "@/lib/exportAccountancePdf";
 import DeleteExpenseDialog from "@/components/DeleteExpenseDialog";
 import InventoryCogsBoxes from "./InventoryCogsBoxes";
 import AddWasteItemModal from "@/components/AddWasteItemModal";
@@ -91,6 +93,58 @@ const PAYMENT_METHOD_COLORS: Record<PaymentMethod, string> = {
 
 function formatMoney(n: number) {
   return formatUsd(n);
+}
+
+type MarginSortKey =
+  | "name"
+  | "unitsSold"
+  | "revenue"
+  | "unitCost"
+  | "sellingPrice"
+  | "totalCogs"
+  | "grossProfit"
+  | "grossMarginPct";
+type MarginSort = { key: MarginSortKey; dir: "asc" | "desc" } | null;
+
+// Margin Report column header with one arrow icon: down = big to small, up = small to big.
+// The first click sorts big to small; each click after that flips the direction.
+function SortableTh({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align = "right",
+  last = false,
+}: {
+  label: string;
+  sortKey: MarginSortKey;
+  sort: MarginSort;
+  onSort: (s: MarginSort) => void;
+  align?: "left" | "right";
+  last?: boolean;
+}) {
+  const active = sort?.key === sortKey ? sort.dir : null;
+  const flip = () => onSort({ key: sortKey, dir: active === "desc" ? "asc" : "desc" });
+  const Icon = active === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className={`py-2 ${last ? "" : "pr-3"} font-medium ${align === "right" ? "text-right" : ""}`}
+      aria-sort={active === "asc" ? "ascending" : active === "desc" ? "descending" : "none"}
+    >
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <button
+          type="button"
+          onClick={flip}
+          title={active === "desc" ? "Big to small (click for small to big)" : "Click to sort big to small"}
+          aria-label={`Sort ${label}`}
+          className={`rounded p-0.5 ${active ? "text-blue-600" : "opacity-40 hover:opacity-100"}`}
+        >
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </span>
+    </th>
+  );
 }
 
 // Color-coded trend chip for a metric card -- "positive" (green) for a
@@ -566,6 +620,7 @@ export default function AccountanceClient({
   stockUnits,
   productAds,
   orderDiscountTotal,
+  readOnly = false,
 }: {
   brands: Brand[];
   currentBrand: Brand;
@@ -606,6 +661,8 @@ export default function AccountanceClient({
   productAds: Record<string, number>;
   // Order-level discounts in range, taken off the Margin Report's Grand Total.
   orderDiscountTotal: number;
+  // A role that can view Accounting but not change it: the add / edit / delete controls are hidden.
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   // Hide / Show toggle for the summary cards at the top.
@@ -651,6 +708,7 @@ export default function AccountanceClient({
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState("");
   const [marginSearch, setMarginSearch] = useState("");
   const [marginCategoryFilter, setMarginCategoryFilter] = useState("");
+  const [marginSort, setMarginSort] = useState<MarginSort>(null);
   // Margin Report paging lives in the URL (?page=&limit=) -- read once at
   // mount, mirrored back by the effect below.
   const urlParams = useSearchParams();
@@ -928,14 +986,56 @@ export default function AccountanceClient({
   );
   const marginPageCount = Math.max(1, Math.ceil(filteredMarginReport.length / marginPageSize));
   // Snap back to page 1 whenever the result set changes under the current page.
-  const marginFilterKey = `${marginSearch}|${marginCategoryFilter}|${marginPageSize}|${marginReport.length}|${marginPageCount}`;
+  const marginFilterKey = `${marginSearch}|${marginCategoryFilter}|${marginPageSize}|${marginReport.length}|${marginPageCount}|${marginSort?.key ?? ""}|${marginSort?.dir ?? ""}`;
   const [prevMarginFilterKey, setPrevMarginFilterKey] = useState(marginFilterKey);
   if (marginFilterKey !== prevMarginFilterKey) {
     setPrevMarginFilterKey(marginFilterKey);
     setMarginPage(1);
   }
   const marginCurrentPage = Math.min(marginPage, marginPageCount);
-  const pagedMarginReport = filteredMarginReport.slice(
+  // Column sort (click a header arrow); rows with no value for the column always sink to the bottom.
+  const sortedMarginReport = useMemo(() => {
+    if (!marginSort) return filteredMarginReport;
+    const valueOf = (r: MarginReportRow): number | string | null => {
+      const unitCost = r.unitCost ?? r.suggestedCost;
+      const cogs = r.totalCogs ?? (unitCost === null ? null : unitCost * r.unitsSold);
+      const margin = computeGrossMargin(r.revenue, cogs);
+      const grossProfit = r.grossProfit ?? margin.grossProfit;
+      const marginPct = r.grossMarginPct ?? margin.grossMarginPct;
+      const rowAds = r.productIds.reduce((sum, id) => sum + (productAds[id] ?? 0), 0);
+      switch (marginSort.key) {
+        case "name":
+          return r.name.toLowerCase();
+        case "unitsSold":
+          return r.unitsSold;
+        case "revenue":
+          return r.revenue;
+        case "unitCost":
+          return unitCost;
+        case "sellingPrice":
+          return r.sellingPrice;
+        case "totalCogs":
+          return cogs;
+        case "grossProfit":
+          return grossProfit;
+        case "grossMarginPct":
+          return showAdsColumns && grossProfit !== null && r.revenue > 0
+            ? ((grossProfit - rowAds) / r.revenue) * 100
+            : marginPct;
+      }
+    };
+    const dir = marginSort.dir === "asc" ? 1 : -1;
+    return [...filteredMarginReport].sort((a, b) => {
+      const va = valueOf(a);
+      const vb = valueOf(b);
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * dir;
+      return ((va as number) - (vb as number)) * dir;
+    });
+  }, [filteredMarginReport, marginSort, productAds, showAdsColumns]);
+  const pagedMarginReport = sortedMarginReport.slice(
     (marginCurrentPage - 1) * marginPageSize,
     marginCurrentPage * marginPageSize
   );
@@ -1012,6 +1112,7 @@ export default function AccountanceClient({
   const [confirmDeleteWaste, setConfirmDeleteWaste] = useState<WasteLogEntry | null>(null);
 
   function startMarginEdit(productId: string) {
+    if (readOnly) return;
     setError(null);
     setEditingMarginId(productId);
   }
@@ -1220,6 +1321,135 @@ export default function AccountanceClient({
         amount: e.amount,
       })),
       expenseTotal,
+    });
+  }
+
+  // The Margin Report's rows as shown (search/category filter + sort, every page), with the same
+  // cost fallback and Month-view GPAD maths as the table.
+  function marginExportRows() {
+    return sortedMarginReport.map((r) => {
+      const unitCost = r.unitCost ?? r.suggestedCost;
+      const cogs = r.totalCogs ?? (unitCost === null ? null : unitCost * r.unitsSold);
+      const margin = computeGrossMargin(r.revenue, cogs);
+      const grossProfit = r.grossProfit ?? margin.grossProfit;
+      const ads = r.productIds.reduce((sum, id) => sum + (productAds[id] ?? 0), 0);
+      const gpad = grossProfit === null ? null : grossProfit - ads;
+      const marginPct =
+        showAdsColumns && grossProfit !== null && r.revenue > 0
+          ? ((grossProfit - ads) / r.revenue) * 100
+          : (r.grossMarginPct ?? margin.grossMarginPct);
+      return {
+        name: r.name,
+        unitsSold: r.unitsSold,
+        revenue: r.revenue,
+        unitCost,
+        sellingPrice: r.sellingPrice,
+        totalCogs: cogs,
+        grossProfit,
+        ads,
+        gpad,
+        marginPct,
+      };
+    });
+  }
+
+  // The footer rows (Total / Order discount / Grand Total), same figures as the page.
+  function marginExportTotals() {
+    const gpad = (gp: number | null) => (gp === null ? null : gp - marginTotals.ads);
+    return {
+      totals: {
+        productCount: filteredMarginReport.length,
+        units: marginTotals.units,
+        revenue: marginTotals.revenue,
+        unitCost: marginTotals.unitCost,
+        sellingPrice: marginTotals.sellingPrice,
+        cogs: marginTotals.cogs,
+        grossProfit: marginTotals.grossProfit,
+        ads: marginTotals.ads,
+        gpad: gpad(marginTotals.grossProfit),
+        marginPct: totalMarginPct,
+      },
+      grand: showGrandTotal
+        ? {
+            orderDiscount: orderDiscountTotal,
+            revenue: marginTotals.revenue - orderDiscountTotal,
+            cogs: marginTotals.cogs,
+            grossProfit: grandGrossProfit,
+            ads: marginTotals.ads,
+            gpad: gpad(grandGrossProfit),
+            marginPct: grandMarginPct,
+          }
+        : null,
+    };
+  }
+
+  function exportMarginCsv() {
+    const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+    const n = (v: number | null) => (v === null ? "" : String(Math.round(v * 100) / 100));    const header = ["Product", "Units Sold", "Unit Cost", "Unit Price", "Revenue", "Total COGS", "Gross Profit"];
+    if (showAdsColumns) header.push("Ads Spend", "GPAD");
+    header.push("Gross Margin %");
+    const { totals: t, grand: g } = marginExportTotals();
+    const lines = [
+      `${q("Margin Report")},${q(currentBrand.name)},${q(rangeLabel)}`,
+      "",
+      header.join(","),
+      ...marginExportRows().map((r) =>
+        [
+          q(r.name),
+          n(r.unitsSold),
+          n(r.unitCost),
+          n(r.sellingPrice),
+          n(r.revenue),
+          n(r.totalCogs),
+          n(r.grossProfit),
+          ...(showAdsColumns ? [n(r.ads), n(r.gpad)] : []),
+          n(r.marginPct),
+        ].join(",")
+      ),
+      [
+        q(`Total (${t.productCount} products)`),
+        n(t.units),
+        n(t.unitCost),
+        n(t.sellingPrice),
+        n(t.revenue),
+        n(t.cogs),
+        n(t.grossProfit),
+        ...(showAdsColumns ? [n(t.ads), n(t.gpad)] : []),
+        n(t.marginPct),
+      ].join(","),
+      ...(g
+        ? [
+            [q("Order discount"), "", "", "", n(-g.orderDiscount)].join(","),
+            [
+              q("Grand Total"),
+              "",
+              "",
+              "",
+              n(g.revenue),
+              n(g.cogs),
+              n(g.grossProfit),
+              ...(showAdsColumns ? [n(g.ads), n(g.gpad)] : []),
+              n(g.marginPct),
+            ].join(","),
+          ]
+        : []),
+    ];
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${currentBrand.slug}-margin-${fileDateLabel}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportMarginPdf() {
+    exportMarginReportPdf(`${currentBrand.slug}-margin-${fileDateLabel}`, {
+      businessName: currentBrand.name,
+      rangeLabel,
+      showAds: showAdsColumns,
+      rows: marginExportRows(),
+      ...marginExportTotals(),
     });
   }
 
@@ -1590,7 +1820,7 @@ export default function AccountanceClient({
           </div>
           {/* Date -> Business -> Description -> Category -> Amount -> Add,
               the order someone actually fills a receipt in. */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className={`mt-3 flex flex-wrap items-center gap-2${readOnly ? " hidden" : ""}`}>
             <input
               type="date"
               value={expenseDate}
@@ -1724,7 +1954,7 @@ export default function AccountanceClient({
                     <td className="py-2 pr-3 text-zinc-500">{e.category || "—"}</td>
                     <td className="py-2 pr-3">{e.description || "—"}</td>
                     <td className="py-2 pr-3 text-right font-medium tabular-nums">{formatMoney(e.amount)}</td>
-                    <td className="py-2 text-right whitespace-nowrap">
+                    <td className={`py-2 text-right whitespace-nowrap${readOnly ? " hidden" : ""}`}>
                       <button
                         onClick={() => startEditExpense(e)}
                         aria-label={`Edit ${e.description}`}
@@ -1943,7 +2173,7 @@ export default function AccountanceClient({
               </p>
             )}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <InventoryCogsBoxes units={stockUnits} />
+              <InventoryCogsBoxes units={stockUnits} readOnly={readOnly} />
               <button
                 type="button"
                 onClick={() => setWasteLogOpen((v) => !v)}
@@ -1987,7 +2217,7 @@ export default function AccountanceClient({
                     }}
                     onMouseEnter={loadWasteItems}
                     onFocus={loadWasteItems}
-                    disabled={currentBrand.id === ALL_BUSINESSES_ID}
+                    disabled={readOnly || currentBrand.id === ALL_BUSINESSES_ID}
                     className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:brightness-95 disabled:opacity-40 disabled:shadow-none"
                   >
                     + Add waste item
@@ -2030,7 +2260,7 @@ export default function AccountanceClient({
                             )}
                           </td>
                           <td className="py-2 text-right">
-                            <div className="flex items-center justify-end gap-1">
+                            <div className={`flex items-center justify-end gap-1${readOnly ? " hidden" : ""}`}>
                               <button
                                 type="button"
                                 title="Edit"
@@ -2065,8 +2295,28 @@ export default function AccountanceClient({
             )}
 
             <section className="rounded-lg border border-black/[.08] p-4 dark:border-white/[.145]">
-              <h2 className="font-medium">Margin Report</h2>
-              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{rangeLabel}</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-medium">Margin Report</h2>
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{rangeLabel}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exportMarginPdf}
+                    className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white hover:brightness-95"
+                  >
+                    Save as PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportMarginCsv}
+                    className="rounded-full border border-black/[.15] px-4 py-1.5 text-sm whitespace-nowrap dark:border-white/[.2]"
+                  >
+                    Export CSV
+                  </button>
+                </div>
+              </div>
 
               {missingCostRows.length > 0 && (
                 <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -2113,20 +2363,20 @@ export default function AccountanceClient({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-black/[.08] text-left text-xs text-zinc-600 dark:border-white/[.145] dark:text-zinc-400">
-                      <th className="py-2 pr-3 font-medium">Product</th>
-                      <th className="py-2 pr-3 text-right font-medium">Units Sold</th>
-                      <th className="py-2 pr-3 text-right font-medium">Revenue</th>
-                      <th className="py-2 pr-3 text-right font-medium">Unit Cost</th>
-                      <th className="py-2 pr-3 text-right font-medium">Selling Price</th>
-                      <th className="py-2 pr-3 text-right font-medium">Total COGS</th>
-                      <th className="py-2 pr-3 text-right font-medium">Gross Profit</th>
+                      <SortableTh label="Product" sortKey="name" sort={marginSort} onSort={setMarginSort} align="left" />
+                      <SortableTh label="Units Sold" sortKey="unitsSold" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Unit Cost" sortKey="unitCost" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Unit Price" sortKey="sellingPrice" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Revenue" sortKey="revenue" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Total COGS" sortKey="totalCogs" sort={marginSort} onSort={setMarginSort} />
+                      <SortableTh label="Gross Profit" sortKey="grossProfit" sort={marginSort} onSort={setMarginSort} />
                       {showAdsColumns && (
                         <>
                           <th className="py-2 pr-3 text-right font-medium">Ads Spend</th>
                           <th className="py-2 pr-3 text-right font-medium">GPAD</th>
                         </>
                       )}
-                      <th className="py-2 text-right font-medium">Gross Margin %</th>
+                      <SortableTh label="Gross Margin %" sortKey="grossMarginPct" sort={marginSort} onSort={setMarginSort} last />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black/[.06] dark:divide-white/[.08]">
@@ -2194,39 +2444,6 @@ export default function AccountanceClient({
                           </div>
                         </td>
                         <td className="py-2 pr-3 text-right">{Math.round(r.unitsSold * 100) / 100}</td>
-                        <td className="py-2 pr-3 text-right">
-                          {r.discount > 0 || r.deliveryFee > 0 ? (
-                            <div
-                              className="inline-flex flex-col items-end"
-                              title={[
-                                `Before discount ${formatMoney(r.revenueBeforeDiscount)}`,
-                                r.discount > 0 ? `Discount -${formatMoney(r.discount)}` : null,
-                                r.deliveryFee > 0 ? `Includes delivery ${formatMoney(r.deliveryFee)}` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            >
-                              <span>
-                                {formatMoney(r.revenue)}
-                                {r.discount > 0 && (
-                                  <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 align-middle text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                                    Discount
-                                  </span>
-                                )}
-                              </span>
-                              {r.discount > 0 && (
-                                <span className="text-[11px] text-zinc-500 line-through">
-                                  {formatMoney(r.revenueBeforeDiscount)}
-                                </span>
-                              )}
-                              {r.deliveryFee > 0 && (
-                                <span className="text-[11px] text-zinc-500">incl. {formatMoney(r.deliveryFee)} delivery</span>
-                              )}
-                            </div>
-                          ) : (
-                            formatMoney(r.revenue)
-                          )}
-                        </td>
                         {editing ? (
                           <>
                             <td className="py-2 pr-3 text-right">
@@ -2359,6 +2576,7 @@ export default function AccountanceClient({
                                           type="button"
                                           title="Edit the cost these units were sold at"
                                           onClick={() => {
+                                            if (readOnly) return;
                                             setSoldAtDraft(String(s.unitCost));
                                             setEditingSoldAt({ productId: r.productId, productIds: r.productIds, cost: s.unitCost });
                                           }}
@@ -2390,6 +2608,39 @@ export default function AccountanceClient({
                           </>
                         )}
                         <td className="py-2 pr-3 text-right">
+                          {r.discount > 0 || r.deliveryFee > 0 ? (
+                            <div
+                              className="inline-flex flex-col items-end"
+                              title={[
+                                `Before discount ${formatMoney(r.revenueBeforeDiscount)}`,
+                                r.discount > 0 ? `Discount -${formatMoney(r.discount)}` : null,
+                                r.deliveryFee > 0 ? `Includes delivery ${formatMoney(r.deliveryFee)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            >
+                              <span>
+                                {formatMoney(r.revenue)}
+                                {r.discount > 0 && (
+                                  <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 align-middle text-[10px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                                    Discount
+                                  </span>
+                                )}
+                              </span>
+                              {r.discount > 0 && (
+                                <span className="text-[11px] text-zinc-500 line-through">
+                                  {formatMoney(r.revenueBeforeDiscount)}
+                                </span>
+                              )}
+                              {r.deliveryFee > 0 && (
+                                <span className="text-[11px] text-zinc-500">incl. {formatMoney(r.deliveryFee)} delivery</span>
+                              )}
+                            </div>
+                          ) : (
+                            formatMoney(r.revenue)
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-right">
                           {effectiveTotalCogs === null ? (
                             <span className="text-amber-500">⚠ No cost price</span>
                           ) : (
@@ -2411,7 +2662,7 @@ export default function AccountanceClient({
                                   placeholder="0"
                                   aria-label={`Ads Spend for ${r.name}`}
                                   value={adsValue}
-                                  disabled={isPending}
+                                  disabled={isPending || readOnly}
                                   onChange={(e) => setAdsDrafts((prev) => ({ ...prev, [r.productId]: e.target.value }))}
                                   onBlur={() => saveAdsExpense(r, rowAds)}
                                   onKeyDown={(e) => {
@@ -2494,9 +2745,9 @@ export default function AccountanceClient({
                       <tr className="border-t-2 border-black/[.12] font-semibold dark:border-white/[.2]">
                         <td className="py-3 pr-3">Total ({filteredMarginReport.length} products)</td>
                         <td className="py-3 pr-3 text-right">{Math.round(marginTotals.units * 100) / 100}</td>
-                        <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.revenue)}</td>
                         <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.unitCost)}</td>
                         <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.sellingPrice)}</td>
+                        <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.revenue)}</td>
                         <td className="py-3 pr-3 text-right">
                           {formatMoney(marginTotals.cogs)}
                           {marginTotals.unknownCost > 0 && (
@@ -2525,17 +2776,19 @@ export default function AccountanceClient({
                           <tr className="text-zinc-500">
                             <td className="py-2 pr-3">Order discount</td>
                             <td />
+                            <td />
+                            <td />
                             <td className="py-2 pr-3 text-right">-{formatMoney(orderDiscountTotal)}</td>
-                            <td colSpan={showAdsColumns ? 7 : 5} />
+                            <td colSpan={showAdsColumns ? 5 : 3} />
                           </tr>
                           <tr className="border-t border-black/[.12] font-semibold dark:border-white/[.2]">
                             <td className="py-3 pr-3">Grand Total</td>
                             <td />
+                            <td />
+                            <td />
                             <td className="py-3 pr-3 text-right">
                               {formatMoney(marginTotals.revenue - orderDiscountTotal)}
                             </td>
-                            <td />
-                            <td />
                             <td className="py-3 pr-3 text-right">{formatMoney(marginTotals.cogs)}</td>
                             <td className="py-3 pr-3 text-right">
                               {grandGrossProfit === null ? "—" : formatMoney(grandGrossProfit)}

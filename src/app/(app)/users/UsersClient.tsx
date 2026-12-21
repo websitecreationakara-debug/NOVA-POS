@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2, TriangleAlert, Wand2 } from "lucide-react";
 import { staffRoleLabel, type StaffRole } from "@/types/database";
+import type { RolePermissions } from "@/lib/roleAccess";
+import RolePermissionsPanel from "./RolePermissionsPanel";
 import {
   createStaffAccountAction,
   deleteStaffAccountAction,
@@ -76,6 +78,7 @@ async function shrinkAvatar(file: File): Promise<File> {
 export default function UsersClient({
   staff,
   currentUserId,
+  permissions,
 }: {
   staff: {
     id: string;
@@ -86,6 +89,7 @@ export default function UsersClient({
     createdAt: string;
   }[];
   currentUserId: string;
+  permissions: RolePermissions;
 }) {
   const router = useRouter();
   const [avatarBusyId, setAvatarBusyId] = useState<string | null>(null);
@@ -730,6 +734,8 @@ export default function UsersClient({
           </div>
         </div>
       )}
+
+      <RolePermissionsPanel permissions={permissions} />
     </div>
   );
 }

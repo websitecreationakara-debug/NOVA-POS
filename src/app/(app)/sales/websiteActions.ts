@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/supabase/auth-server";
+import { requireEdit } from "@/lib/supabase/auth-server";
 import { getCatalog } from "@/lib/websiteProducts/catalogs";
 import type { WebsiteCatalogId } from "@/lib/websiteProducts/types";
 import { canPackSizeFromName } from "@/lib/websiteProducts/stockUnits";
@@ -136,8 +136,7 @@ export async function ensurePosProductForSiteProduct(input: {
 // website would otherwise keep showing its old name there forever. Called when
 // a website product is tapped on Sales. A no-op when the names already match.
 export async function syncPosProductName(productId: string, title: string): Promise<void> {
-  const user = await getSessionUser();
-  if (!user) throw new Error("Not signed in");
+  await requireEdit("sales");
   const name = title.trim();
   if (!name) return;
   const { data, error } = await supabaseAdmin

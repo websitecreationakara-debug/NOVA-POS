@@ -20,7 +20,6 @@ import {
 } from "@/lib/websiteProducts/purchaseCosts";
 import DeleteWebsiteAddonDialog from "@/components/DeleteWebsiteAddonDialog";
 import { ENGLISH_SCALES, KHMER_SCALES } from "@/lib/khmerScales";
-import { formatUsd } from "@/lib/formatNumber";
 
 const fieldInputClass =
   "rounded border border-black/[.15] bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50";
@@ -36,10 +35,6 @@ const emptyForm: WebsiteAddonWrite = {
 // table's.
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
-function formatMoney(n: number) {
-  return formatUsd(n);
-}
-
 type CostField = "original" | "total10" | "extra" | "total";
 const COST_DB_FIELD: Record<
   CostField,
@@ -52,7 +47,11 @@ const COST_DB_FIELD: Record<
 };
 
 const costInputClass =
-  "inline-flex w-16 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50";
+  "inline-flex w-16 items-center gap-1 px-2 py-1 text-sm tabular-nums rounded-lg ring-1 ring-inset transition bg-brand/[.14] ring-brand/30 hover:bg-brand/[.22] dark:bg-brand/25 dark:ring-brand/40 focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900";
+// The Total box is a manual override of a worked-out figure, so it reads like the
+// calculated columns (system greys) rather than the blue cost inputs.
+const totalInputClass =
+  "inline-flex w-16 items-center gap-1 px-2 py-1 text-sm tabular-nums rounded-lg ring-1 ring-inset transition bg-zinc-100 ring-black/[.06] hover:bg-zinc-200/70 dark:bg-muted dark:ring-border focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900";
 const costCellClass = "bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]";
 
 // Inline replacement for the product table when the "Addons" chip is active
@@ -83,7 +82,7 @@ export default function WebsiteAddonsTable({
   fallbackCosts?: Record<string, number>;
   // addon id -> the Khmer name / scale saved on its linked POS product, for the
   // Edit box (an addon nobody has linked yet has none).
-  linkedDetails?: Record<string, { nameKm: string; unit: string; unitKm: string }>;
+  linkedDetails?: Record<string, { nameKm: string; unit: string; unitKm: string; weightGrams: string }>;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -108,7 +107,7 @@ export default function WebsiteAddonsTable({
   // scale and picture. editImage is the newly uploaded picture's URL, null while
   // unchanged, "" once Remove image is picked.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState({ title: "", nameKm: "", unit: "pcs", unitKm: "" });
+  const [editDraft, setEditDraft] = useState({ title: "", nameKm: "", unit: "pcs", unitKm: "", weightGrams: "" });
   const [editImage, setEditImage] = useState<string | null>(null);
   const [editImageUploading, setEditImageUploading] = useState(false);
   const [editImageError, setEditImageError] = useState<string | null>(null);
@@ -323,6 +322,7 @@ export default function WebsiteAddonsTable({
       nameKm: linked?.nameKm ?? "",
       unit: linked?.unit ?? "pcs",
       unitKm: linked?.unitKm ?? "",
+      weightGrams: linked?.weightGrams ?? "",
     });
     setEditImage(null);
     setEditImageError(null);
@@ -360,6 +360,13 @@ export default function WebsiteAddonsTable({
       setError("Name is required");
       return;
     }
+    // Blank = unknown, so Sales doesn't offer selling it by gram.
+    const rawWeight = editDraft.weightGrams.trim();
+    const weightGrams = rawWeight === "" ? null : Number(rawWeight);
+    if (weightGrams !== null && (Number.isNaN(weightGrams) || weightGrams <= 0)) {
+      setError("Weight must be greater than zero");
+      return;
+    }
     setError(null);
     setPendingId(a.id);
     startTransition(async () => {
@@ -377,6 +384,7 @@ export default function WebsiteAddonsTable({
           nameKm: editDraft.nameKm,
           unit: editDraft.unit,
           unitKm: editDraft.unitKm,
+          weightGrams,
         });
         setEditingId(null);
         router.refresh();
@@ -637,22 +645,22 @@ export default function WebsiteAddonsTable({
             </th>
             <th className="w-14 px-3 py-2 font-medium">Image</th>
             <th className="min-w-[14rem] px-3 py-2 font-medium">Addon</th>
-            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
               Original Cost
             </th>
-            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
               Total Cost 10%
             </th>
-            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:bg-white/[.02]">
               Purchase Cost
             </th>
-            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">
+            <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">
               Extra Cost
             </th>
-            <th className="w-20 border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium dark:border-white/[.145] dark:bg-white/[.02]">
+            <th className="w-20 border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:border-white/[.145] dark:bg-white/[.02]">
               Total
             </th>
-            <th className="w-24 px-3 py-2 text-right font-medium">Price</th>
+            <th className="w-24 px-3 py-2 text-right font-medium text-success">Price</th>
             <th className="w-20 px-3 py-2 text-right font-medium">Stock</th>
             <th className="w-20 px-3 py-2 text-right font-medium">Add Stock</th>
             <th className="w-32 px-3 py-2 font-medium">Status</th>
@@ -676,8 +684,8 @@ export default function WebsiteAddonsTable({
                   ? (total ?? (fallback as number)).toFixed(2)
                   : "—";
             const costBox = (field: CostField, value: string, saved: number | null, placeholder = "—") => (
-              <label className={costInputClass}>
-                <span className="select-none text-zinc-400">$</span>
+              <label className={field === "total" ? totalInputClass : costInputClass}>
+                <span className={`select-none ${field === "total" ? "text-muted-foreground" : "text-brand/70"}`}>$</span>
                 <input
                   type="number"
                   min={0}
@@ -797,6 +805,19 @@ export default function WebsiteAddonsTable({
                           ))}
                         </select>
                       </label>
+                      <label className="block text-xs text-zinc-500">
+                        Weight (grams)
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="e.g. 1000 for 1kg"
+                          title="Lets Sales offer selling this by gram"
+                          value={editDraft.weightGrams}
+                          onChange={(e) => setEditDraft((d) => ({ ...d, weightGrams: e.target.value }))}
+                          className="mt-0.5 w-full rounded border border-black/[.15] bg-transparent px-2 py-1 text-sm text-foreground dark:border-white/[.2]"
+                        />
+                      </label>
                       <div className="block text-xs text-zinc-500">
                         Image
                         <div className="mt-0.5 flex items-center gap-3">
@@ -881,8 +902,12 @@ export default function WebsiteAddonsTable({
                 <td className={costCellClass}>
                   {costBox("total10", draft?.total10 ?? costText(savedCosts.totalCost10pct), savedCosts.totalCost10pct)}
                 </td>
-                <td className={`${costCellClass} tabular-nums text-zinc-500`}>
-                  {purchaseCost === null ? "—" : formatMoney(purchaseCost)}
+                <td className={costCellClass}>
+                  {/* Derived, so read-only -- same box as its neighbours. */}
+                  <div className="inline-flex min-w-16 items-center justify-between gap-1 px-2 py-1 text-sm tabular-nums text-foreground/70 rounded-lg ring-1 ring-inset transition bg-zinc-100 ring-black/[.06] dark:bg-muted dark:ring-border">
+                    <span className="select-none text-muted-foreground">$</span>
+                    <span>{purchaseCost === null ? "—" : purchaseCost.toFixed(2)}</span>
+                  </div>
                 </td>
                 <td className={costCellClass}>
                   {costBox("extra", draft?.extra ?? costText(savedCosts.extraMoney), savedCosts.extraMoney)}
@@ -896,8 +921,8 @@ export default function WebsiteAddonsTable({
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  <label className="inline-flex w-20 items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50">
-                    <span className="select-none text-zinc-400">$</span>
+                  <label className="inline-flex w-20 items-center gap-1 px-2 py-1 text-sm rounded-lg ring-1 ring-inset transition bg-success-bg ring-success/20 hover:bg-success-bg dark:bg-success-bg dark:ring-success/30 focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900">
+                    <span className="select-none text-success/70">$</span>
                     <input
                       type="number"
                       min={0}
@@ -926,7 +951,7 @@ export default function WebsiteAddonsTable({
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
-                    className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50"
+                    className="rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 w-16 px-2 py-1 text-right text-sm tabular-nums focus:outline-none"
                   />
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -945,7 +970,7 @@ export default function WebsiteAddonsTable({
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
                     onBlur={() => applyAddStock(a)}
-                    className="w-16 rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none disabled:opacity-40 dark:border-white/[.2] dark:focus:border-white/50"
+                    className="rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 w-16 px-2 py-1 text-right text-sm tabular-nums focus:outline-none disabled:opacity-40"
                   />
                 </td>
                 <td className="px-3 py-2">

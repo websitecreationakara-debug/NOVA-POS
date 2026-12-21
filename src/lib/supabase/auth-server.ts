@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { accessForRole, levelForPage, type PageKey } from "@/lib/roleAccess";
+import { getRolePermissions } from "@/lib/rolePermissions";
 
 export async function createAuthClient() {
   const cookieStore = await cookies();
@@ -54,3 +56,17 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     role: (user.user_metadata?.role as string | undefined) ?? "",
   };
 });
+
+// For Server Actions on one page (e.g. "sales", "marketing.cost-control"): checks what the admin
+// has given the caller's role there. "read" lets view-only actions through; "edit" is needed for
+// anything that changes data, so a role with read-only access (or none) is turned away.
+export async function requireAccess(page: PageKey, need: "read" | "edit"): Promise<SessionUser> {
+  const user = await getSessionUser();
+  if (!user) throw new Error("Not signed in");
+  const level = levelForPage(user.role, accessForRole(await getRolePermissions(), user.role), page);
+  if (level === "none") throw new Error("You don't have access to this page");
+  if (need === "edit" && level !== "edit") throw new Error("You have read-only access here and can't make changes");
+  return user;
+}
+
+export const requireEdit = (page: PageKey) => requireAccess(page, "edit");

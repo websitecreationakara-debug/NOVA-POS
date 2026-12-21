@@ -19,25 +19,26 @@ import {
 import { getNewOnlineOrdersCountAction } from "@/app/(app)/orders/actions";
 import { ORDERS_CHANGED } from "@/lib/ordersChanged";
 import { TOGGLE_MOBILE_NAV } from "@/lib/mobileNav";
+import { firstVisibleHref, levelForPage, type PageAccess, type PageGroup, type PageKey } from "@/lib/roleAccess";
 
 // Active nav item: the logo's blue-to-cyan gradient.
 const NAV_ACTIVE = "bg-gradient-to-r from-[#2879bd] to-[#3f9fd0] text-white shadow-sm";
 const NAV_ACTIVE_TEXT = "font-medium text-[#2b7fc4] dark:text-[#4ab3d3]";
 
-const topItems = [
+const topItems: { href: string; label: string; icon: typeof Package; group: PageGroup | null }[] = [
   {
     href: "/",
     label: "Dashboard",
     icon: LayoutDashboard,
-    roles: ["admin", "sales", "stock", "accountance", "marketing"],
+    group: null,
   },
-  { href: "/sales", label: "Sales", icon: ShoppingCart, roles: ["admin", "sales", "accountance", "marketing"] },
-  { href: "/stock", label: "Stock", icon: Package, roles: ["admin", "stock", "accountance", "sales", "marketing"] },
+  { href: "/sales", label: "Sales", icon: ShoppingCart, group: "sales" },
+  { href: "/stock", label: "Stock", icon: Package, group: "stock" },
   {
     href: "/orders",
     label: "Orders",
     icon: ClipboardList,
-    roles: ["admin", "sales", "stock", "accountance", "marketing"],
+    group: "orders",
   },
 ];
 
@@ -49,31 +50,19 @@ const bottomItems = [
 // literal list here for the same reason ACCOUNTANCE_LINKS is (this file
 // needs to stay a plain client-safe array).
 const MARKETING_LINKS = [
-  { tab: "promotions", label: "CRM" },
-  { tab: "crm-charts", label: "CRM Charts" },
-  { tab: "product-insight", label: "Product Insight" },
-  { tab: "cost-control", label: "Cost Control" },
-  { tab: "broadcast", label: "Broadcast" },
+  { tab: "promotions", label: "CRM", page: "marketing.crm" as PageKey },
+  { tab: "crm-charts", label: "CRM Charts", page: "marketing.crm-charts" as PageKey },
+  { tab: "product-insight", label: "Product Insight", page: "marketing.product-insight" as PageKey },
+  { tab: "cost-control", label: "Cost Control", page: "marketing.cost-control" as PageKey },
 ];
-// "sales" (Sale Customer Support) gets the CRM links (CRM, CRM Charts), not Product Insight or Cost Control.
-const MARKETING_ROLES = ["admin", "marketing", "accountance", "sales"];
 
 // Mirrors AccountanceTab from src/app/(app)/accountance/page.tsx -- kept as
 // a literal list here (rather than imported) since that file is a server
 // component and this needs to stay a plain client-safe array.
 const ACCOUNTANCE_LINKS = [
-  { tab: "expenses", label: "Expense & Accounts Payable" },
-  { tab: "reports", label: "Financial Reporting & P&L" },
-  { tab: "cogs", label: "COGS & Margin Tracking" },
-];
-const ACCOUNTANCE_ROLES = ["admin", "accountance"];
-
-// Pages under Stock, listed below it in the sidebar. They live under /stock, so they follow the
-// same access as Stock itself.
-const STOCK_LINKS = [
-  { href: "/stock/ledger", label: "Daily Ledger" },
-  { href: "/stock/invoices", label: "Supplier Invoices" },
-  { href: "/stock/reorder", label: "Reorder Suggestions" },
+  { tab: "expenses", label: "Expense & Accounts Payable", page: "accountance.expenses" as PageKey },
+  { tab: "reports", label: "Financial Reporting & P&L", page: "accountance.reports" as PageKey },
+  { tab: "cogs", label: "COGS & Margin Tracking", page: "accountance.cogs" as PageKey },
 ];
 
 // Remembered per browser so the sidebar stays how the staff member left it.
@@ -88,7 +77,8 @@ function subscribeDesktop(onChange: () => void) {
   return () => mq.removeEventListener("change", onChange);
 }
 
-export default function Sidebar({ role }: { role: string }) {
+// `access` is what the admin has given this role on each page (lib/roleAccess.ts).
+export default function Sidebar({ role, access }: { role: string; access: PageAccess | undefined }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -108,16 +98,11 @@ export default function Sidebar({ role }: { role: string }) {
     if (isOnAccountance) setAccountanceOpen(true);
   }
 
-  const showAccountance = ACCOUNTANCE_ROLES.includes(role);
-
-  // Stock's sub-list opens the same way as Accountance's above.
-  const isOnStock = pathname.startsWith("/stock");
-  const [stockOpen, setStockOpen] = useState(isOnStock);
-  const [wasOnStock, setWasOnStock] = useState(isOnStock);
-  if (isOnStock !== wasOnStock) {
-    setWasOnStock(isOnStock);
-    if (isOnStock) setStockOpen(true);
-  }
+  // Each section shows only the pages the admin has opened to this role, and its header leads to
+  // the first of them.
+  const canOpen = (page: PageKey) => levelForPage(role, access, page) !== "none";
+  const accountanceHref = firstVisibleHref(role, access, "accountance");
+  const showAccountance = accountanceHref !== null;
 
   // Collapsed = icons only. Read from storage after mount (the server can't
   // know it), so a collapsed sidebar briefly renders open on a fresh load.
@@ -171,7 +156,8 @@ export default function Sidebar({ role }: { role: string }) {
     if (isOnMarketing) setMarketingOpen(true);
   }
 
-  const showMarketing = MARKETING_ROLES.includes(role);
+  const marketingHref = firstVisibleHref(role, access, "marketing");
+  const showMarketing = marketingHref !== null;
 
   // Badge on "Orders" -- how many storefront orders are sitting unhandled,
   // so staff notice a customer bought from the website without needing the
@@ -254,49 +240,9 @@ export default function Sidebar({ role }: { role: string }) {
         }}
       >
         {topItems
-          .filter((item) => item.roles.includes(role))
+          .filter((item) => item.group === null || firstVisibleHref(role, access, item.group) !== null)
           .map((item) => {
             const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            if (item.href === "/stock") {
-              return (
-                <div key={item.href}>
-                  <div
-                    className={`flex items-center gap-3 rounded-lg text-sm font-medium transition-colors ${
-                      collapsed ? "justify-center px-3" : "pr-2 pl-3"
-                    } ${isActive ? NAV_ACTIVE : "text-muted-foreground hover:bg-muted"}`}
-                  >
-                    <Link
-                      href={item.href}
-                      title={collapsed ? item.label : undefined}
-                      className={`flex items-center gap-3 py-2.5 ${collapsed ? "" : "flex-1"}`}
-                    >
-                      <item.icon className="size-4" />
-                      {!collapsed && item.label}
-                    </Link>
-                    {!collapsed && (
-                      <button
-                        type="button"
-                        onClick={() => setStockOpen((open) => !open)}
-                        aria-expanded={stockOpen}
-                        aria-label={stockOpen ? "Collapse Stock" : "Expand Stock"}
-                        className={`rounded p-1 ${isActive ? "hover:bg-white/20" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
-                      >
-                        <ChevronDown className={`size-4 transition-transform ${stockOpen ? "rotate-180" : ""}`} />
-                      </button>
-                    )}
-                  </div>
-                  {stockOpen && !collapsed && (
-                    <div className="mt-1 flex flex-col gap-0.5 border-l border-border pl-4">
-                      {STOCK_LINKS.map((l) => (
-                        <Link key={l.href} href={l.href} className={subLinkClass(pathname.startsWith(l.href))}>
-                          {l.label}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            }
             return (
               <Link
                 key={item.href}
@@ -329,7 +275,7 @@ export default function Sidebar({ role }: { role: string }) {
               } ${isOnAccountance ? NAV_ACTIVE : "text-muted-foreground hover:bg-muted"}`}
             >
               <Link
-                href="/accountance"
+                href={accountanceHref}
                 title={collapsed ? "Accounting" : undefined}
                 className={`flex items-center gap-3 py-2.5 ${collapsed ? "" : "flex-1"}`}
               >
@@ -352,7 +298,7 @@ export default function Sidebar({ role }: { role: string }) {
             </div>
             {accountanceOpen && !collapsed && (
               <div className="mt-1 flex flex-col gap-0.5 border-l border-border pl-4">
-                {ACCOUNTANCE_LINKS.map((l) => (
+                {ACCOUNTANCE_LINKS.filter((l) => canOpen(l.page)).map((l) => (
                   <Link
                     key={l.tab}
                     href={`/accountance?tab=${l.tab}`}
@@ -374,7 +320,7 @@ export default function Sidebar({ role }: { role: string }) {
               } ${isOnMarketing ? NAV_ACTIVE : "text-muted-foreground hover:bg-muted"}`}
             >
               <Link
-                href="/marketing"
+                href={marketingHref}
                 title={collapsed ? "Marketing" : undefined}
                 className={`flex items-center gap-3 py-2.5 ${collapsed ? "" : "flex-1"}`}
               >
@@ -397,7 +343,7 @@ export default function Sidebar({ role }: { role: string }) {
             </div>
             {marketingOpen && !collapsed && (
               <div className="mt-1 flex flex-col gap-0.5 border-l border-border pl-4">
-                {MARKETING_LINKS.filter((l) => role !== "sales" || (l.tab !== "cost-control" && l.tab !== "product-insight" && l.tab !== "broadcast")).map((l) => (
+                {MARKETING_LINKS.filter((l) => canOpen(l.page)).map((l) => (
                   <Link
                     key={l.tab}
                     href={`/marketing?tab=${l.tab}`}

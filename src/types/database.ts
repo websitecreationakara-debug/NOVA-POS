@@ -41,6 +41,15 @@ export type Brand = {
   created_at: string;
 };
 
+// Admin-set page access per role (migration 0113); see lib/roleAccess.ts.
+export type RolePermissionRow = {
+  role: Exclude<StaffRole, "admin">;
+  // A page key, e.g. "sales" or "marketing.product-insight" (PageKey in lib/roleAccess.ts).
+  section: string;
+  level: "none" | "read" | "edit";
+  updated_at: string;
+};
+
 export type Profile = {
   id: string;
   full_name: string;
@@ -192,6 +201,10 @@ export type WebsiteProductPurchaseCost = {
   total_cost_10pct: number | null;
   extra_money: number | null;
   total_override: number | null;
+  // Wholesale price + minimum order quantity -- plain inputs, see migration 0115.
+  b2b_price: number | null;
+  moq: string | null; // free text -- a number or words, see migration 0116
+  sku: string | null; // free text, see migration 0117
   updated_at: string;
 };
 
@@ -467,6 +480,7 @@ export type Database = {
     Tables: {
       brands: Table<Brand, Omit<Brand, "id" | "created_at"> & Partial<Pick<Brand, "id">>>;
       profiles: Table<Profile, Omit<Profile, "created_at">>;
+      role_permissions: Table<RolePermissionRow, Omit<RolePermissionRow, "updated_at"> & { updated_at?: string }>;
       categories: Table<
         Category,
         Omit<Category, "id" | "created_at"> & Partial<Pick<Category, "id" | "sort_order">>,
@@ -700,12 +714,12 @@ export type Database = {
         WebsiteProductPurchaseCost,
         Omit<
           WebsiteProductPurchaseCost,
-          "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override"
+          "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq" | "sku"
         > &
           Partial<
             Pick<
               WebsiteProductPurchaseCost,
-              "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override"
+              "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq" | "sku"
             >
           >
       >;

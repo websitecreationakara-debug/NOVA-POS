@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/auth-server";
 import type { StaffRole } from "@/types/database";
+import { EDITABLE_ROLES, PAGES, type AccessLevel, type PageKey } from "@/lib/roleAccess";
+import { clearRolePermissionsCache } from "@/lib/rolePermissions";
 
 const VALID_ROLES: StaffRole[] = ["admin", "sales", "stock", "accountance", "marketing"];
 
@@ -272,4 +274,29 @@ export async function resetStaffPasswordAction(userId: string, password: string)
   if (error) throw new Error(error.message);
 
   revalidatePath("/users");
+}
+
+// Sets what a role may do on one page or tab: none (hidden and blocked), read (view only) or edit. Admin
+// only; admin's own access is fixed. Applies to everyone with that role straight away.
+export async function setRolePermissionAction(role: StaffRole, page: PageKey, level: AccessLevel): Promise<void> {
+  const caller = await getSessionUser();
+  if (caller?.role !== "admin") {
+    throw new Error("Only admins can change role permissions");
+  }
+  if (!EDITABLE_ROLES.includes(role)) throw new Error("That role's access can't be changed");
+  if (!PAGES.some((p) => p.key === page)) throw new Error("Invalid page");
+  if (!["none", "read", "edit"].includes(level)) throw new Error("Invalid access level");
+
+  const { error } = await supabaseAdmin
+    .from("role_permissions")
+    .upsert({ role: role as Exclude<StaffRole, "admin">, section: page, level, updated_at: new Date().toISOString() }, { onConflict: "role,section" });
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") {
+      throw new Error("Role permissions need migration 0113 to be applied first");
+    }
+    throw new Error(error.message);
+  }
+
+  clearRolePermissionsCache();
+  revalidatePath("/", "layout");
 }

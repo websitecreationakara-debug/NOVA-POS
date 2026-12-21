@@ -6,7 +6,7 @@ import { pushOrderDeleteToSite, pushOrderStatusToSite, pushStockToSites } from "
 import { getCategoriesFingerprintAction } from "@/app/(app)/stock/actions";
 import { computeLineCogs, computeRecipeUnitCost } from "@/lib/cogs";
 import { getSaleUnitCost } from "@/lib/websiteProducts/purchaseCosts";
-import { getSessionUser } from "@/lib/supabase/auth-server";
+import { getSessionUser, requireEdit } from "@/lib/supabase/auth-server";
 import { buildOrdersCsv, buildOrdersSheet, inRange, type OrdersRange } from "@/lib/ordersCsv";
 import { fetchOrdersBackupData } from "@/lib/ordersBackupData";
 import { buildXlsx } from "@/lib/xlsxWriter";
@@ -208,6 +208,7 @@ export async function updateOrderAction(
   orderId: string,
   input: OrderEditInput
 ): Promise<void> {
+  await requireEdit("orders");
   const clean = input.items
     .map((i) => ({
       productId: i.productId,
@@ -515,6 +516,7 @@ export async function updateFulfillmentStatusAction(
   orderId: string,
   status: FulfillmentStatus
 ): Promise<void> {
+  await requireEdit("orders");
   // set_order_fulfillment_status() (migration 0025) keeps stock in sync with
   // the status: deducted for every non-cancelled status, given back only
   // while "cancelled" -- moved only when crossing that boundary, so cycling
@@ -568,6 +570,7 @@ export async function updateFulfillmentStatusAction(
 // the flag changes -- the order's payment method, totals and stock are left
 // alone, and it keeps counting in revenue.
 export async function setOrderUnpaidAction(orderId: string, unpaid: boolean): Promise<void> {
+  await requireEdit("orders");
   const { error } = await supabaseAdmin.from("orders").update({ is_unpaid: unpaid }).eq("id", orderId);
   if (error) throw error;
 
@@ -578,6 +581,7 @@ export async function setOrderUnpaidAction(orderId: string, unpaid: boolean): Pr
 // Sets the order's invoice number by hand (migration 0087). A blank value goes back
 // to the automatic YYYYMM-N number. Each typed-in number can belong to one order only.
 export async function setInvoiceNumberAction(orderId: string, value: string): Promise<void> {
+  await requireEdit("orders");
   const number = value.trim();
   if (number.length > 40) throw new Error("Invoice number is too long (40 characters max).");
 
@@ -609,6 +613,7 @@ export async function setInvoiceNumberAction(orderId: string, value: string): Pr
 }
 
 export async function deleteOrderAction(orderId: string): Promise<void> {
+  await requireEdit("orders");
   // Read the storefront link first -- the row is gone once delete_order() runs.
   const { data: order } = await supabaseAdmin
     .from("orders")
