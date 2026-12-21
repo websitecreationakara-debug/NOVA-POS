@@ -15,22 +15,34 @@ const VALID_SITES: ProductSiteLink["site"][] = ["bosba-premium-foods", "bosba-dr
 
 // Read-only list of the products in Stock's website products table (one row per
 // simple product, or per size of a variable product), with the same price / stock
-// the table shows. Same bearer secret as the other /api sync routes.
+// the table shows. Accepts STOCK_SYNC_SECRET (other /api sync routes) or the
+// dedicated CHATBOT_API_KEY (MetaTelegramBot) -- kept separate so revoking the
+// chatbot's access never touches the storefront sync flows.
 //
 //   GET /api/stock-products                                  all 3 businesses
 //   GET /api/stock-products?site=all                         same
 //   GET /api/stock-products?site=bosba-premium-foods         one business
 //   add &include=costs to get the cost columns too
+//   add &q=<text> to filter by title/description/tasteNotes (chatbot catalog search)
 //
 // Costs are staff-only purchasing data, so they are left out unless asked for.
 export async function GET(request: NextRequest) {
-  const secret = process.env.STOCK_SYNC_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  const accepted = [process.env.STOCK_SYNC_SECRET, process.env.CHATBOT_API_KEY].filter(
+    (t): t is string => typeof t === "string" && t.length > 0
+  );
+  const presented = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+  if (accepted.length === 0 || !presented || !accepted.includes(presented)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const siteParam = request.nextUrl.searchParams.get("site");
   const includeCosts = request.nextUrl.searchParams.get("include") === "costs";
+  const q = request.nextUrl.searchParams.get("q")?.trim().toLowerCase() || null;
+  const matchesQuery = (p: { title: string; description: string | null; tasteNotes: string | null }) =>
+    !q ||
+    p.title.toLowerCase().includes(q) ||
+    (p.description ?? "").toLowerCase().includes(q) ||
+    (p.tasteNotes ?? "").toLowerCase().includes(q);
 
   // One business: same shape as before.
   if (siteParam && siteParam !== "all") {
@@ -42,7 +54,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "This site's catalog isn't connected" }, { status: 404 });
     }
     try {
-      const [products, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+      const [allProducts, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+      const products = allProducts.filter(matchesQuery);
       return NextResponse.json({ site, count: products.length, categories, products });
     } catch (e) {
       return NextResponse.json({ error: e instanceof Error ? e.message : "Failed to load products" }, { status: 500 });
@@ -57,7 +70,8 @@ export async function GET(request: NextRequest) {
     VALID_SITES.map(async (site): Promise<{ site: string; products?: SiteProducts; categories?: SiteCategories; error?: string }> => {
       if (!catalogForBrandSlug(site)) return { site, error: "catalog isn't connected" };
       try {
-        const [products, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+        const [allProducts, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+        const products = allProducts.filter(matchesQuery);
         return { site, products, categories };
       } catch (e) {
         return { site, error: e instanceof Error ? e.message : "Failed to load products" };
