@@ -204,6 +204,7 @@ export type WebsiteProductPurchaseCost = {
   // Wholesale price + minimum order quantity -- plain inputs, see migration 0115.
   b2b_price: number | null;
   moq: string | null; // free text -- a number or words, see migration 0116
+  sku: string | null; // free text, see migration 0117
   updated_at: string;
 };
 
@@ -713,12 +714,12 @@ export type Database = {
         WebsiteProductPurchaseCost,
         Omit<
           WebsiteProductPurchaseCost,
-          "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq"
+          "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq" | "sku"
         > &
           Partial<
             Pick<
               WebsiteProductPurchaseCost,
-              "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq"
+              "id" | "updated_at" | "original_cost" | "total_cost_10pct" | "extra_money" | "total_override" | "b2b_price" | "moq" | "sku"
             >
           >
       >;
