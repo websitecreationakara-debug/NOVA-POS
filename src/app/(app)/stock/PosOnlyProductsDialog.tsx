@@ -25,7 +25,6 @@ import {
   purchaseCostKey,
   type PurchaseCostFields,
 } from "@/lib/websiteProducts/purchaseCosts";
-import { formatUsd } from "@/lib/formatNumber";
 import { ENGLISH_SCALES, KHMER_SCALES } from "@/lib/khmerScales";
 import type { WebsiteCatalogId } from "@/lib/websiteProducts/types";
 
@@ -54,9 +53,14 @@ export type StockChoice = {
 };
 
 const cellInput =
-  "rounded border border-black/[.15] bg-transparent px-2 py-1 text-right text-sm tabular-nums focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:focus:border-white/50";
+  "rounded border border-black/[.15] bg-transparent focus:border-black/40 dark:border-white/[.2] dark:focus:border-white/50 px-2 py-1 text-right text-sm tabular-nums focus:outline-none";
+// Same colours as the Stock page's website table: brand blue for the cost inputs, system
+// greys for the worked-out ones, green for the selling price.
 const moneyCell =
-  "inline-flex items-center gap-1 rounded border border-black/[.15] px-2 py-1 text-sm tabular-nums focus-within:border-black/40 dark:border-white/[.2] dark:focus-within:border-white/50";
+  "inline-flex items-center gap-1 px-2 py-1 text-sm tabular-nums rounded-lg ring-1 ring-inset transition focus-within:bg-white focus-within:ring-2 focus-within:ring-[var(--brand)] dark:focus-within:bg-zinc-900";
+const costTone = "bg-brand/[.14] ring-brand/30 hover:bg-brand/[.22] dark:bg-brand/25 dark:ring-brand/40";
+const derivedTone = "bg-zinc-100 ring-black/[.06] hover:bg-zinc-200/70 dark:bg-muted dark:ring-border";
+const priceTone = "bg-success-bg ring-success/20 hover:bg-success-bg dark:bg-success-bg dark:ring-success/30";
 
 // One "$ ____" cost cell. Saves when you click away or press Enter; `placeholder` shows
 // the worked-out figure (greyed) when nothing is typed.
@@ -65,6 +69,7 @@ function CostInput({
   value,
   placeholder,
   wide,
+  derived,
   title,
   disabled,
   onSave,
@@ -73,13 +78,15 @@ function CostInput({
   value: number | null;
   placeholder?: number | null;
   wide?: boolean;
+  // The Total box: a manual override of a worked-out figure, so it uses the greys.
+  derived?: boolean;
   title?: string;
   disabled?: boolean;
   onSave: (value: string) => void;
 }) {
   return (
-    <label className={`${moneyCell} ${wide ? "w-[5.5rem] font-medium" : "w-16"}`} title={title}>
-      <span className="select-none text-zinc-400">$</span>
+    <label className={`${moneyCell} ${derived ? derivedTone : costTone} ${wide ? "w-[5.5rem] font-medium" : "w-16"}`} title={title}>
+      <span className={`select-none ${derived ? "text-muted-foreground" : "text-brand/70"}`}>$</span>
       <input
         key={`${id}-${value}`}
         type="number"
@@ -312,14 +319,14 @@ export function PosOnlyProductsTable({
             <tr className="border-b border-black/[.08] text-left text-xs text-zinc-500 dark:border-white/[.145]">
               <th className="w-14 px-3 py-2 font-medium">Image</th>
               <th className="w-[14rem] max-w-[14rem] min-w-[12rem] px-3 py-2 font-medium">Product</th>
-              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">Original Cost</th>
-              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">Total Cost 10%</th>
-              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">Purchase Cost</th>
-              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium dark:bg-white/[.02]">Extra Cost</th>
-              <th className="w-24 border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium dark:border-white/[.145] dark:bg-white/[.02]">
+              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">Original Cost</th>
+              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">Total Cost 10%</th>
+              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:bg-white/[.02]">Purchase Cost</th>
+              <th className="w-20 bg-black/[.015] px-2 py-2 text-right font-medium text-brand dark:bg-white/[.02]">Extra Cost</th>
+              <th className="w-24 border-r border-black/[.08] bg-black/[.015] px-2 py-2 text-right font-medium text-foreground/70 dark:border-white/[.145] dark:bg-white/[.02]">
                 Total
               </th>
-              <th className="w-24 px-2 py-2 text-right font-medium">Price</th>
+              <th className="w-24 px-2 py-2 text-right font-medium text-success">Price</th>
               <th className="w-20 px-2 py-2 text-right font-medium">Stock</th>
               <th className="w-20 px-2 py-2 text-right font-medium">Add Stock</th>
               <th className="w-32 px-3 py-2 font-medium">Status</th>
@@ -402,10 +409,16 @@ export function PosOnlyProductsTable({
                     onSave={(v) => saveCost(p, "total_cost_10pct", v, costs(p).totalCost10pct)}
                   />
                 </td>
-                <td className="bg-black/[.015] px-2 py-2 text-right tabular-nums text-zinc-500 dark:bg-white/[.02]">
-                  {derivePurchaseCost(costs(p)).purchaseCost === null
-                    ? "—"
-                    : formatUsd(derivePurchaseCost(costs(p)).purchaseCost as number)}
+                <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
+                  {/* Derived, so read-only -- same box as its neighbours. */}
+                  <div className="inline-flex min-w-16 items-center justify-between gap-1 px-2 py-1 text-sm tabular-nums text-foreground/70 rounded-lg ring-1 ring-inset transition bg-zinc-100 ring-black/[.06] dark:bg-muted dark:ring-border">
+                    <span className="select-none text-muted-foreground">$</span>
+                    <span>
+                      {derivePurchaseCost(costs(p)).purchaseCost === null
+                        ? "—"
+                        : (derivePurchaseCost(costs(p)).purchaseCost as number).toFixed(2)}
+                    </span>
+                  </div>
                 </td>
                 <td className="bg-black/[.015] px-2 py-2 text-right dark:bg-white/[.02]">
                   <CostInput
@@ -421,14 +434,15 @@ export function PosOnlyProductsTable({
                     value={costs(p).totalOverride}
                     placeholder={derivePurchaseCost(costs(p)).total}
                     wide
+                    derived
                     title="Manual override -- wins over Purchase Cost + Extra Cost, and works even when Original Cost / Total Cost 10% aren't filled in"
                     disabled={isPending}
                     onSave={(v) => saveCost(p, "total_override", v, costs(p).totalOverride)}
                   />
                 </td>
                 <td className="px-2 py-2 text-right">
-                  <label className={`${moneyCell} w-20`}>
-                    <span className="select-none text-zinc-400">$</span>
+                  <label className={`${moneyCell} ${priceTone} w-20`}>
+                    <span className="select-none text-success/70">$</span>
                     <input
                       key={`price-${p.id}-${p.price}`}
                       type="number"
