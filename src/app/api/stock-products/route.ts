@@ -43,12 +43,25 @@ export async function GET(request: NextRequest) {
   const siteParam = request.nextUrl.searchParams.get("site");
   const includeCosts = request.nextUrl.searchParams.get("include") === "costs";
   const posOnly = request.nextUrl.searchParams.get("source") === "pos";
+  // A chatbot's q is a full customer message ("do you have yuzu sake?"), not a
+  // keyword -- matching it as one literal substring almost never hits a title.
+  // Tokenize and match on any significant word instead.
+  const QUERY_STOPWORDS = new Set([
+    "do", "does", "did", "you", "your", "have", "has", "had", "is", "are", "was", "were",
+    "the", "a", "an", "to", "of", "for", "in", "on", "at", "with", "and", "or", "i", "we",
+    "want", "need", "can", "could", "please", "me", "my", "any", "some", "get", "give",
+  ]);
   const q = request.nextUrl.searchParams.get("q")?.trim().toLowerCase() || null;
-  const matchesQuery = (p: { title: string; description: string | null; tasteNotes: string | null }) =>
-    !q ||
-    p.title.toLowerCase().includes(q) ||
-    (p.description ?? "").toLowerCase().includes(q) ||
-    (p.tasteNotes ?? "").toLowerCase().includes(q);
+  const qTokens = q
+    ? q
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length > 1 && !QUERY_STOPWORDS.has(t))
+    : [];
+  const matchesQuery = (p: { title: string; description: string | null; tasteNotes: string | null }) => {
+    if (!q || qTokens.length === 0) return true;
+    const haystack = `${p.title} ${p.description ?? ""} ${p.tasteNotes ?? ""}`.toLowerCase();
+    return qTokens.some((t) => haystack.includes(t));
+  };
 
   // One business: same shape as before.
   if (siteParam && siteParam !== "all") {
