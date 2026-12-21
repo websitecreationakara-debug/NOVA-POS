@@ -24,6 +24,11 @@ const VALID_SITES: ProductSiteLink["site"][] = ["bosba-premium-foods", "bosba-dr
 //   GET /api/stock-products?site=bosba-premium-foods         one business
 //   add &include=costs to get the cost columns too
 //   add &q=<text> to filter by title/description/tasteNotes (chatbot catalog search)
+//   add &source=pos to skip the live storefront call entirely and read only
+//   POS's own synced data -- no description/tasteNotes/b2bPrice/moq in this
+//   mode, but immune to the storefront's Cloudflare Bot Fight Mode (which
+//   has intermittently blocked the live merge below; see sora-proxy's
+//   README). Used by the MetaTelegramBot chatbot.
 //
 // Costs are staff-only purchasing data, so they are left out unless asked for.
 export async function GET(request: NextRequest) {
@@ -37,6 +42,7 @@ export async function GET(request: NextRequest) {
 
   const siteParam = request.nextUrl.searchParams.get("site");
   const includeCosts = request.nextUrl.searchParams.get("include") === "costs";
+  const posOnly = request.nextUrl.searchParams.get("source") === "pos";
   const q = request.nextUrl.searchParams.get("q")?.trim().toLowerCase() || null;
   const matchesQuery = (p: { title: string; description: string | null; tasteNotes: string | null }) =>
     !q ||
@@ -54,7 +60,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "This site's catalog isn't connected" }, { status: 404 });
     }
     try {
-      const [allProducts, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+      const [allProducts, categories] = await Promise.all([
+        loadSiteProducts(site, includeCosts, posOnly),
+        loadSiteCategories(site),
+      ]);
       const products = allProducts.filter(matchesQuery);
       return NextResponse.json({ site, count: products.length, categories, products });
     } catch (e) {
@@ -70,7 +79,10 @@ export async function GET(request: NextRequest) {
     VALID_SITES.map(async (site): Promise<{ site: string; products?: SiteProducts; categories?: SiteCategories; error?: string }> => {
       if (!catalogForBrandSlug(site)) return { site, error: "catalog isn't connected" };
       try {
-        const [allProducts, categories] = await Promise.all([loadSiteProducts(site, includeCosts), loadSiteCategories(site)]);
+        const [allProducts, categories] = await Promise.all([
+          loadSiteProducts(site, includeCosts, posOnly),
+          loadSiteCategories(site),
+        ]);
         const products = allProducts.filter(matchesQuery);
         return { site, products, categories };
       } catch (e) {
@@ -105,9 +117,64 @@ async function loadSiteCategories(site: ProductSiteLink["site"]) {
   return (catalog.categories ?? []).map((c) => ({ id: c.id, name: c.label, parentId: null as string | null }));
 }
 
-async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boolean) {
+type SiteProductRow = {
+  id: string;
+  variationId: string | null;
+  title: string;
+  categoryId: string | null;
+  titleKm: string | null;
+  description: string | null;
+  tasteNotes: string | null;
+  weight: string | null;
+  unit: string | null;
+  imageUrl: string | null;
+  status: string;
+  price: number;
+  b2bPrice: number | null;
+  moq: string | null;
+  sku: string | null;
+  stock: number | null;
+  originalCost?: number | null;
+  totalCost10pct?: number | null;
+  purchaseCost?: number | null;
+  extraCost?: number | null;
+  total?: number | null;
+};
+
+async function loadSiteProducts(
+  site: ProductSiteLink["site"],
+  includeCosts: boolean,
+  posOnly: boolean
+): Promise<SiteProductRow[]> {
   const catalog = catalogForBrandSlug(site);
   if (!catalog) throw new Error("catalog isn't connected");
+
+  if (posOnly) {
+    const { products: posProducts } = await getCatalogForBrandSlug(site);
+    return posProducts.map(
+      (p): SiteProductRow => ({
+        id: p.id,
+        variationId: null,
+        title: p.name,
+        categoryId: p.category_id,
+        titleKm: p.name_km,
+        description: null,
+        tasteNotes: null,
+        weight: p.weight_grams != null ? `${p.weight_grams}g` : null,
+        unit: p.unit,
+        imageUrl: p.image_url,
+        status: p.is_active ? "published" : "draft",
+        price: p.price,
+        b2bPrice: null,
+        moq: null,
+        sku: p.sku,
+        stock: p.stock_quantity,
+        ...(includeCosts
+          ? { originalCost: null, totalCost10pct: null, purchaseCost: null, extraCost: null, total: null }
+          : {}),
+      })
+    );
+  }
 
   const [websiteProducts, { products: posProducts }, purchaseCosts] = await Promise.all([
     listWebsiteProducts(catalog.id),
@@ -127,7 +194,7 @@ async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boo
     // so reading them per size here would return stale values.
     const isVariable = p.type === "variable" || p.type === "variant";
     const sizes = isVariable && p.variations && p.variations.length > 0 ? p.variations : [null];
-    return sizes.map((v) => {
+    return sizes.map((v): SiteProductRow => {
       const key = purchaseCostKey(p.id, v ? v.id : "");
       const linked = posByKey.get(key) ?? null;
       const saved = purchaseCosts[key] ?? EMPTY_PURCHASE_COSTS;
