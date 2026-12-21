@@ -822,7 +822,13 @@ export default function SalesClient({
   function packGramsFor(line: CartLine): number | null {
     const w = products.find((p) => p.id === line.productId)?.weight_grams;
     if (w && w > 0) return w;
-    return parseGrams(line.name) ?? (line.weightLabel ? parseGrams(line.weightLabel) : null);
+    const fromName = parseGrams(line.name) ?? (line.weightLabel ? parseGrams(line.weightLabel) : null);
+    if (fromName) return fromName;
+    // Add-ons and POS-only items usually have no weight written anywhere, so the scale stands
+    // in for it: "kg" is a 1000g pack and "g" a 100g pack. The Sold box then works like a
+    // website product's (default = the full pack, a smaller weight scales the price).
+    const unit = (products.find((p) => p.id === line.productId)?.unit ?? line.unit ?? "").trim().toLowerCase();
+    return unit === "kg" ? 1000 : unit === "g" ? 100 : null;
   }
 
   // The full-size price in effect for a line, so a size can be changed again
