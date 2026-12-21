@@ -564,12 +564,17 @@ export async function setAddonDetailsAction(input: {
   nameKm: string;
   unit: string;
   unitKm: string;
+  // Grams one unit weighs -- lets Sales offer selling it by gram. null = unknown.
+  weightGrams?: number | null;
 }): Promise<void> {
   await requireStockAccess(true);
   const title = input.title.trim();
   if (!title) throw new Error("Name is required");
   const unit = input.unit.trim().toLowerCase();
   if (!unit) throw new Error("Pick a scale (pcs, kg or g)");
+  if (input.weightGrams != null && !(input.weightGrams > 0)) {
+    throw new Error("Weight must be greater than zero");
+  }
 
   const changes: { title?: string; image_url?: string | null } = {};
   if (title !== input.currentTitle.trim()) changes.title = title;
@@ -611,6 +616,7 @@ export async function setAddonDetailsAction(input: {
       name_km: input.nameKm.trim() || null,
       unit,
       unit_km: input.unitKm.trim() || null,
+      weight_grams: input.weightGrams ?? null,
       ...(input.imageUrl ? { image_url: input.imageUrl } : input.removeImage ? { image_url: null } : {}),
     })
     .eq("id", linked.id);

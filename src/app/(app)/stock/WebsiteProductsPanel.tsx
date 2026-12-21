@@ -1180,7 +1180,10 @@ export default function WebsiteProductsPanel({
   // Linked POS product's cost_price per addon -- the Total box's fallback -- and
   // its Khmer name / scale, for the addon Edit box.
   const addonFallbackCosts: Record<string, number> = {};
-  const addonLinkedDetails: Record<string, { nameKm: string; unit: string; unitKm: string }> = {};
+  const addonLinkedDetails: Record<
+    string,
+    { nameKm: string; unit: string; unitKm: string; weightGrams: string }
+  > = {};
   for (const a of addons ?? []) {
     const linked = posByEntryKey.get(posEntryKey(a.id, ""));
     if (linked?.cost_price != null) addonFallbackCosts[a.id] = linked.cost_price;
@@ -1189,6 +1192,7 @@ export default function WebsiteProductsPanel({
         nameKm: linked.name_km ?? "",
         unit: linked.unit,
         unitKm: linked.unit_km ?? "",
+        weightGrams: linked.weight_grams != null ? String(linked.weight_grams) : "",
       };
     }
   }

@@ -82,7 +82,7 @@ export default function WebsiteAddonsTable({
   fallbackCosts?: Record<string, number>;
   // addon id -> the Khmer name / scale saved on its linked POS product, for the
   // Edit box (an addon nobody has linked yet has none).
-  linkedDetails?: Record<string, { nameKm: string; unit: string; unitKm: string }>;
+  linkedDetails?: Record<string, { nameKm: string; unit: string; unitKm: string; weightGrams: string }>;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -107,7 +107,7 @@ export default function WebsiteAddonsTable({
   // scale and picture. editImage is the newly uploaded picture's URL, null while
   // unchanged, "" once Remove image is picked.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState({ title: "", nameKm: "", unit: "pcs", unitKm: "" });
+  const [editDraft, setEditDraft] = useState({ title: "", nameKm: "", unit: "pcs", unitKm: "", weightGrams: "" });
   const [editImage, setEditImage] = useState<string | null>(null);
   const [editImageUploading, setEditImageUploading] = useState(false);
   const [editImageError, setEditImageError] = useState<string | null>(null);
@@ -322,6 +322,7 @@ export default function WebsiteAddonsTable({
       nameKm: linked?.nameKm ?? "",
       unit: linked?.unit ?? "pcs",
       unitKm: linked?.unitKm ?? "",
+      weightGrams: linked?.weightGrams ?? "",
     });
     setEditImage(null);
     setEditImageError(null);
@@ -359,6 +360,13 @@ export default function WebsiteAddonsTable({
       setError("Name is required");
       return;
     }
+    // Blank = unknown, so Sales doesn't offer selling it by gram.
+    const rawWeight = editDraft.weightGrams.trim();
+    const weightGrams = rawWeight === "" ? null : Number(rawWeight);
+    if (weightGrams !== null && (Number.isNaN(weightGrams) || weightGrams <= 0)) {
+      setError("Weight must be greater than zero");
+      return;
+    }
     setError(null);
     setPendingId(a.id);
     startTransition(async () => {
@@ -376,6 +384,7 @@ export default function WebsiteAddonsTable({
           nameKm: editDraft.nameKm,
           unit: editDraft.unit,
           unitKm: editDraft.unitKm,
+          weightGrams,
         });
         setEditingId(null);
         router.refresh();
@@ -795,6 +804,19 @@ export default function WebsiteAddonsTable({
                             </option>
                           ))}
                         </select>
+                      </label>
+                      <label className="block text-xs text-zinc-500">
+                        Weight (grams)
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="e.g. 1000 for 1kg"
+                          title="Lets Sales offer selling this by gram"
+                          value={editDraft.weightGrams}
+                          onChange={(e) => setEditDraft((d) => ({ ...d, weightGrams: e.target.value }))}
+                          className="mt-0.5 w-full rounded border border-black/[.15] bg-transparent px-2 py-1 text-sm text-foreground dark:border-white/[.2]"
+                        />
                       </label>
                       <div className="block text-xs text-zinc-500">
                         Image
