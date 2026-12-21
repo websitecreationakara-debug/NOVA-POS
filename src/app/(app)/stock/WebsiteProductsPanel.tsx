@@ -358,7 +358,7 @@ export default function WebsiteProductsPanel({
   // inputs (Purchase Cost is always derived; Total is too unless its own
   // override is set -- see derivePurchaseCost).
   const [costDrafts, setCostDrafts] = useState<
-    Record<string, { original?: string; total10?: string; extra?: string; total?: string; b2b?: string; moq?: string }>
+    Record<string, { original?: string; total10?: string; extra?: string; total?: string; b2b?: string; moq?: string; sku?: string }>
   >({});
 
   const posByEntryKey = useMemo(() => {
@@ -990,7 +990,7 @@ export default function WebsiteProductsPanel({
     costKey: string,
     siteProductId: string,
     variationId: string,
-    field: "original" | "total10" | "extra" | "total" | "b2b" | "moq",
+    field: "original" | "total10" | "extra" | "total" | "b2b" | "moq" | "sku",
     currentValue: number | string | null
   ) {
     const raw = costDrafts[costKey]?.[field];
@@ -1006,8 +1006,8 @@ export default function WebsiteProductsPanel({
       });
 
     const trimmed = raw.trim();
-    // MOQ is free text (a number or words, e.g. "12" or "1 carton"); the rest are amounts.
-    if (field === "moq") {
+    // MOQ (a number or words, e.g. "12" or "1 carton") and SKU are free text; the rest are amounts.
+    if (field === "moq" || field === "sku") {
       const text = trimmed === "" ? null : trimmed.slice(0, 60);
       if (text === currentValue) {
         clearField();
@@ -1015,10 +1015,10 @@ export default function WebsiteProductsPanel({
       }
       startTransition(async () => {
         try {
-          await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { moq: text });
+          await setWebsitePurchaseCostAction(catalogId, siteProductId, variationId, { [field]: text });
           router.refresh();
         } catch (e) {
-          notify(e instanceof Error ? e.message : "Failed to save MOQ", "err");
+          notify(e instanceof Error ? e.message : `Failed to save ${field === "sku" ? "SKU" : "MOQ"}`, "err");
         } finally {
           clearField();
         }
@@ -1149,7 +1149,8 @@ export default function WebsiteProductsPanel({
       (!q ||
         p.title.toLowerCase().includes(q) ||
         (weight ?? "").toLowerCase().includes(q) ||
-        (p.taste_notes ?? "").toLowerCase().includes(q)) &&
+        (p.taste_notes ?? "").toLowerCase().includes(q) ||
+        (purchaseCosts?.[purchaseCostKey(p.id, v ? v.id : "")]?.sku ?? "").toLowerCase().includes(q)) &&
       (!categoryFilter ||
         (categoryFilter === "__none__"
           ? !p.category_id
@@ -1820,6 +1821,7 @@ export default function WebsiteProductsPanel({
                   costDrafts[costKey]?.b2b ?? (savedCosts.b2bPrice === null ? "" : String(savedCosts.b2bPrice));
                 const moqValue =
                   costDrafts[costKey]?.moq ?? (savedCosts.moq === null ? "" : String(savedCosts.moq));
+                const skuValue = costDrafts[costKey]?.sku ?? savedCosts.sku ?? "";
                 return (
                   <tr
                     key={key}
@@ -1875,6 +1877,26 @@ export default function WebsiteProductsPanel({
                       />
                       {weight && <span className="shrink-0 text-xs text-zinc-400">{weight}</span>}
                       </div>
+                      {/* SKU box, between the English and Khmer names. Saves on blur / Enter. */}
+                      <input
+                        type="text"
+                        maxLength={60}
+                        placeholder="SKU"
+                        title="SKU"
+                        aria-label={`SKU of ${p.title}`}
+                        value={skuValue}
+                        onChange={(e) =>
+                          setCostDrafts((prev) => ({
+                            ...prev,
+                            [costKey]: { ...prev[costKey], sku: e.target.value },
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        onBlur={() => saveCostField(costKey, p.id, v ? v.id : "", "sku", savedCosts.sku)}
+                        className="mt-0.5 w-full min-w-0 rounded border border-black/[.15] bg-zinc-50 px-1.5 py-0.5 font-mono text-xs text-zinc-400 placeholder:text-zinc-400 focus:border-black/40 focus:outline-none dark:border-white/[.2] dark:bg-zinc-900 dark:focus:border-white/50"
+                      />
                       {/* The saved translations (Edit button), so it's visible at a glance
                           which products already have them: Khmer name with its scale
                           next to it. */}

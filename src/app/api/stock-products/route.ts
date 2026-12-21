@@ -135,6 +135,7 @@ async function loadSiteProducts(site: ProductSiteLink["site"], includeCosts: boo
         price: linked?.price ?? (v ? v.price : p.price),
         b2bPrice: saved.b2bPrice,
         moq: saved.moq,
+        sku: saved.sku,
         // null = unlimited, same as the table's blank Stock box.
         stock: siteStock === null ? null : (linked?.stock_quantity ?? siteStock),
         ...(includeCosts

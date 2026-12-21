@@ -25,6 +25,8 @@ export type PurchaseCostFields = {
   // not part of the cost maths.
   b2bPrice: number | null;
   moq: string | null; // free text: a number or words ("12", "1 carton")
+  // Stock keeping unit code (migration 0117) -- free text, shown under the product name.
+  sku: string | null;
 };
 
 export const EMPTY_PURCHASE_COSTS: PurchaseCostFields = {
@@ -34,6 +36,7 @@ export const EMPTY_PURCHASE_COSTS: PurchaseCostFields = {
   totalOverride: null,
   b2bPrice: null,
   moq: null,
+  sku: null,
 };
 
 function round2(n: number): number {
@@ -73,7 +76,7 @@ export async function getWebsitePurchaseCosts(
 ): Promise<Record<string, PurchaseCostFields>> {
   const { data, error } = await supabaseAdmin
     .from("website_product_purchase_costs")
-    .select("site_product_id, variation_id, original_cost, total_cost_10pct, extra_money, total_override, b2b_price, moq")
+    .select("site_product_id, variation_id, original_cost, total_cost_10pct, extra_money, total_override, b2b_price, moq, sku")
     .eq("site", site);
   if (error) throw error;
 
@@ -86,6 +89,7 @@ export async function getWebsitePurchaseCosts(
       totalOverride: row.total_override,
       b2bPrice: row.b2b_price,
       moq: row.moq,
+      sku: row.sku,
     };
   }
   return out;
@@ -612,6 +616,7 @@ export async function setWebsitePurchaseCost(
     total_override: number | null;
     b2b_price: number | null;
     moq: string | null;
+    sku: string | null;
   }>
 ): Promise<void> {
   const { error } = await supabaseAdmin.from("website_product_purchase_costs").upsert(
