@@ -219,8 +219,14 @@ export function PosOnlyProductsTable({
     run(() => setProductPriceAction({ productId: p.id, price: next }));
   }
 
-  function saveStock(p: ProductWithStock, value: string) {
-    const next = num(value);
+  function saveStock(p: ProductWithStock, input: HTMLInputElement) {
+    // a number box also reads "" while what's typed isn't a number (e.g. "-")
+    if (input.validity.badInput) return;
+    // emptying the box (Delete / Backspace) means none left
+    const cleared = input.value.trim() === "";
+    if (cleared && p.stock_untracked) return;
+    if (cleared) input.value = "0";
+    const next = num(input.value);
     if (Number.isNaN(next) || next < 0 || (next === p.stock_quantity && !p.stock_untracked)) return;
     // typing a number counts the product again
     run(async () => {
@@ -465,7 +471,9 @@ export function PosOnlyProductsTable({
                     title={p.stock_untracked ? "Not counted (follows a product with no stock number) -- type a number to count it" : undefined}
                     defaultValue={p.stock_untracked ? "" : p.stock_quantity}
                     disabled={isPending}
-                    onBlur={(e) => saveStock(p, e.target.value)}
+                    // the whole number is selected, so Delete or typing replaces it
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => saveStock(p, e.currentTarget)}
                     onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                     className={`${cellInput} w-16`}
                   />
