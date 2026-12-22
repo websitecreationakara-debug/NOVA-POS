@@ -736,6 +736,8 @@ export async function createPosOnlyProductAction(input: {
       image_url: null,
       is_active: true,
       pos_only: true,
+      // no stock given = unlimited ("—") until a number is typed
+      stock_untracked: input.stock === 0,
     })
     .select("id")
     .single();
@@ -1006,6 +1008,39 @@ export async function setPosOnlyStockSourceAction(input: {
   revalidatePath("/stock");
   revalidatePath("/sales");
   return { quantity: Number(data ?? 0) };
+}
+
+// An emptied Stock box: the POS-only product is unlimited ("—"), like a website product with a
+// blank stock. Stock left over is first taken out (and logged), as clearPosStockForUnlimited does
+// for those -- except a follower's, whose number is its source's stock.
+export async function setPosOnlyUnlimitedAction(input: { productId: string }): Promise<void> {
+  await requireStockAccess(true);
+  const { productId } = input;
+
+  const { data: product, error: productError } = await supabaseAdmin
+    .from("products")
+    .select("stock_source_ids")
+    .eq("id", productId)
+    .eq("pos_only", true)
+    .single();
+  if (productError) throw productError;
+
+  if (!product.stock_source_ids) {
+    const { data: level } = await supabaseAdmin
+      .from("stock_levels")
+      .select("quantity")
+      .eq("product_id", productId)
+      .maybeSingle();
+    const quantity = level?.quantity ?? 0;
+    if (quantity > 0) await adjustStockAction({ productId, delta: -quantity, reason: "Stock page edit" });
+  }
+
+  // no name: it isn't following anything, it's just not counted
+  const { error } = await supabaseAdmin.rpc("set_pos_only_untracked", { p_product_id: productId, p_name: "" });
+  if (error) throw error;
+
+  revalidatePath("/stock");
+  revalidatePath("/sales");
 }
 
 // Stops a POS-only product following other products' stock; it keeps the number it has now.

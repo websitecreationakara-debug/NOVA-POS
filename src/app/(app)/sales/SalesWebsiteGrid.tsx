@@ -576,7 +576,7 @@ export default function SalesWebsiteGrid({
                 </div>
                 <div className={`mt-1 text-xs ${isOut ? "text-red-500" : "text-zinc-500 dark:text-zinc-400"}`}>
                   {remaining == null
-                    ? "Stock untracked"
+                    ? "Stock unlimited"
                     : isOut
                       ? remaining > 0
                         ? `Only ${remaining} left — needs ${sellUnits(catalogId, v)}`
