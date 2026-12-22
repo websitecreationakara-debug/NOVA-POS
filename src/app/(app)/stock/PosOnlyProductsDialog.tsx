@@ -14,6 +14,7 @@ import {
   setPosOnlyDetailsAction,
   setPosOnlyImageUrlAction,
   setPosOnlyStockSourceAction,
+  setPosOnlyUnlimitedAction,
   unlinkPosOnlyStockAction,
   setProductPriceAction,
   uploadProductImageAction,
@@ -222,16 +223,20 @@ export function PosOnlyProductsTable({
   function saveStock(p: ProductWithStock, input: HTMLInputElement) {
     // a number box also reads "" while what's typed isn't a number (e.g. "-")
     if (input.validity.badInput) return;
-    // emptying the box (Delete / Backspace) means none left
-    const cleared = input.value.trim() === "";
-    if (cleared && p.stock_untracked) return;
-    if (cleared) input.value = "0";
+    // an emptied box (Delete / Backspace) = unlimited stock, as in the website table
+    if (input.value.trim() === "") {
+      if (!p.stock_untracked) run(() => setPosOnlyUnlimitedAction({ productId: p.id }));
+      return;
+    }
     const next = num(input.value);
     if (Number.isNaN(next) || next < 0 || (next === p.stock_quantity && !p.stock_untracked)) return;
     // typing a number counts the product again
     run(async () => {
       if (p.stock_untracked) await unlinkPosOnlyStockAction({ productId: p.id });
-      await adjustStockAction({ productId: p.id, delta: next - p.stock_quantity, reason: "Stock count" });
+      // 0 typed on an unlimited product only starts counting it -- there's no change to log
+      if (next !== p.stock_quantity) {
+        await adjustStockAction({ productId: p.id, delta: next - p.stock_quantity, reason: "Stock count" });
+      }
     });
   }
 
@@ -468,10 +473,10 @@ export function PosOnlyProductsTable({
                     type="number"
                     min={0}
                     placeholder="—"
-                    title={p.stock_untracked ? "Not counted (follows a product with no stock number) -- type a number to count it" : undefined}
+                    title={p.stock_untracked ? "Unlimited stock -- type a number to count it" : "Blank = unlimited stock"}
                     defaultValue={p.stock_untracked ? "" : p.stock_quantity}
                     disabled={isPending}
-                    // the whole number is selected, so Delete or typing replaces it
+                    // the whole number is selected, so Delete empties the box
                     onFocus={(e) => e.currentTarget.select()}
                     onBlur={(e) => saveStock(p, e.currentTarget)}
                     onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
@@ -656,7 +661,7 @@ export function PosOnlyProductsTable({
                               }`}
                             >
                               <span className="text-zinc-500">
-                                {p.stock_source_ids || p.stock_untracked ? "Stock · follows" : "Stock"}
+                                {p.stock_source_ids || p.stock_source_name ? "Stock · follows" : "Stock"}
                               </span>
                               <span
                                 className={`text-sm font-semibold tabular-nums ${
@@ -737,7 +742,7 @@ export function PosOnlyProductsTable({
                                     </li>
                                   ))}
                               </ul>
-                              {(p.stock_source_ids || p.stock_untracked) && (
+                              {(p.stock_source_ids || p.stock_source_name) && (
                                 <div className="flex items-center justify-between gap-2 rounded-md bg-brand/10 px-2.5 py-1.5 text-xs">
                                   <span>
                                     Following <b>{p.stock_source_name ?? "another product"}</b> —{" "}

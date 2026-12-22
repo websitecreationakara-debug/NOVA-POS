@@ -1127,7 +1127,7 @@ export default function StockClient({
                               <span>
                                 {c.title}{" "}
                                 <span className="text-xs text-zinc-400">
-                                  (stock: {c.stock ?? "untracked"}
+                                  (stock: {c.stock ?? "unlimited"}
                                   {c.type === "variable" ? ", has size variants" : ""})
                                 </span>
                               </span>
