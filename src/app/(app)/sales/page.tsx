@@ -81,11 +81,14 @@ export default async function SalesPage({
           listPosOnlyAsWebsiteProducts(catalog.brandSlug),
         ])
           .then(([{ products: siteProducts, addonCount }, liveCategories, posOnly]) => {
+            // Categories hidden on the storefront aren't sold here either.
+            const hidden = new Set(liveCategories.filter((c) => c.hidden).map((c) => c.id));
+            const shown = siteProducts.filter((p) => !p.category_id || !hidden.has(p.category_id));
             // Products sold only at the POS ride along as their own "POS only" chip.
-            const products = [...siteProducts, ...posOnly];
+            const products = [...shown, ...posOnly];
             const baseCategories =
               liveCategories.length > 0
-                ? liveCategories.map((c) => ({ id: c.id, label: c.name }))
+                ? liveCategories.filter((c) => !c.hidden).map((c) => ({ id: c.id, label: c.name }))
                 : (catalog.categories ?? []);
             return {
               id: catalog.id,

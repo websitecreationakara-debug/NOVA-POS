@@ -81,6 +81,9 @@ export type WebsiteCategory = {
   slug: string;
   parent_id: string | null;
   image_url: string | null;
+  // Switched off on the storefront (itself or a parent). Only BOSBA Premium Foods
+  // reports this; Sales leaves these categories and their products out.
+  hidden?: boolean;
 };
 
 export type WebsiteCategoryWrite = {
