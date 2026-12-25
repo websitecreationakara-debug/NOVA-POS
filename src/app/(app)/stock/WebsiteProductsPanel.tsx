@@ -461,7 +461,11 @@ export default function WebsiteProductsPanel({
   // deployed the endpoint yet.
   const categoryOptions = useMemo(() => {
     if (websiteCategories.length > 0) {
-      return websiteCategories.map((c) => ({ id: c.id, label: c.name }));
+      // Still offered in the pickers, but marked: a product filed there leaves the list.
+      return websiteCategories.map((c) => ({
+        id: c.id,
+        label: c.hidden ? `${c.name} (hidden)` : c.name,
+      }));
     }
     const known = getCatalog(catalogId).categories ?? [];
     const byId = new Map(known.map((c) => [c.id, c.label]));
@@ -472,6 +476,13 @@ export default function WebsiteProductsPanel({
     }
     return [...byId].map(([id, label]) => ({ id, label }));
   }, [catalogId, products, websiteCategories]);
+
+  // Categories hidden on the storefront are left out of this list too: no pill,
+  // no rows, no counts. Showing one again there brings it back on the next poll.
+  const hiddenCategoryIds = useMemo(
+    () => new Set(websiteCategories.filter((c) => c.hidden).map((c) => c.id)),
+    [websiteCategories]
+  );
 
   // Filter pills. With a live category list, every website category gets a
   // chip -- including ones with zero products right now -- and one deleted on
@@ -484,7 +495,9 @@ export default function WebsiteProductsPanel({
   // to filter by; those products stay reachable under "All" until the id is
   // given a real label in catalogs.ts.
   const liveCategoryOptions = useMemo(() => {
-    if (websiteCategories.length > 0) return categoryOptions;
+    if (websiteCategories.length > 0) {
+      return categoryOptions.filter((c) => !hiddenCategoryIds.has(c.id));
+    }
     const counts = new Map<string, number>();
     for (const p of products ?? []) {
       if (p.category_id) counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1);
@@ -492,7 +505,7 @@ export default function WebsiteProductsPanel({
     return categoryOptions.filter(
       (c) => !c.label.startsWith("Unnamed category (") && (counts.get(c.id) ?? 0) > 0
     );
-  }, [categoryOptions, products, websiteCategories]);
+  }, [categoryOptions, hiddenCategoryIds, products, websiteCategories]);
 
   // categoryFilter -> itself + every descendant category id, so picking a
   // parent chip (e.g. "Frozen Seafoods") matches products filed directly
@@ -1121,7 +1134,10 @@ export default function WebsiteProductsPanel({
   // (usually creation) order, not alphabetical. Stable sort keeps a
   // "variable" product's own sizes in their existing relative order since
   // they all share the same title.
-  const allEntries = toEntries(products ?? []).sort((a, b) =>
+  const listed = (products ?? []).filter(
+    (p) => !p.category_id || !hiddenCategoryIds.has(p.category_id)
+  );
+  const allEntries = toEntries(listed).sort((a, b) =>
     a.product.title.localeCompare(b.product.title, undefined, { sensitivity: "base" })
   );
   // null stock means unlimited -- never out of stock or low, same as the
