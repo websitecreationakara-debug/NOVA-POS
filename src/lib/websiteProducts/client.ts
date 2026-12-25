@@ -488,10 +488,15 @@ export function addonToWebsiteProduct(addon: WebsiteAddon): WebsiteProduct {
 export async function listSellableWebsiteProducts(
   catalogId: WebsiteCatalogId
 ): Promise<{ products: WebsiteProduct[]; addonCount: number }> {
-  const [products, addons] = await Promise.all([
+  const [all, addons, categories] = await Promise.all([
     listWebsiteProducts(catalogId),
     listWebsiteAddons(catalogId).catch(() => []),
+    listWebsiteCategories(catalogId).catch(() => []),
   ]);
+  // Categories hidden on the storefront aren't sold here either. Filtered in this
+  // function so the grid's background refresh hides them too.
+  const hidden = new Set(categories.filter((c) => c.hidden).map((c) => c.id));
+  const products = all.filter((p) => !p.category_id || !hidden.has(p.category_id));
   return {
     products: addons.length > 0 ? [...products, ...addons.map(addonToWebsiteProduct)] : products,
     addonCount: addons.length,
