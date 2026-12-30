@@ -103,6 +103,8 @@ type MarginSortKey =
   | "sellingPrice"
   | "totalCogs"
   | "grossProfit"
+  | "ads"
+  | "gpad"
   | "grossMarginPct";
 type MarginSort = { key: MarginSortKey; dir: "asc" | "desc" } | null;
 
@@ -996,6 +998,8 @@ export default function AccountanceClient({
   // Column sort (click a header arrow); rows with no value for the column always sink to the bottom.
   const sortedMarginReport = useMemo(() => {
     if (!marginSort) return filteredMarginReport;
+    // The ads columns only exist in Month view -- don't keep sorting by a hidden column.
+    if (!showAdsColumns && (marginSort.key === "ads" || marginSort.key === "gpad")) return filteredMarginReport;
     const valueOf = (r: MarginReportRow): number | string | null => {
       const unitCost = r.unitCost ?? r.suggestedCost;
       const cogs = r.totalCogs ?? (unitCost === null ? null : unitCost * r.unitsSold);
@@ -1018,6 +1022,10 @@ export default function AccountanceClient({
           return cogs;
         case "grossProfit":
           return grossProfit;
+        case "ads":
+          return rowAds;
+        case "gpad":
+          return grossProfit === null ? null : grossProfit - rowAds;
         case "grossMarginPct":
           return showAdsColumns && grossProfit !== null && r.revenue > 0
             ? ((grossProfit - rowAds) / r.revenue) * 100
@@ -2372,8 +2380,8 @@ export default function AccountanceClient({
                       <SortableTh label="Gross Profit" sortKey="grossProfit" sort={marginSort} onSort={setMarginSort} />
                       {showAdsColumns && (
                         <>
-                          <th className="py-2 pr-3 text-right font-medium">Ads Spend</th>
-                          <th className="py-2 pr-3 text-right font-medium">GPAD</th>
+                          <SortableTh label="Ads Spend" sortKey="ads" sort={marginSort} onSort={setMarginSort} />
+                          <SortableTh label="GPAD" sortKey="gpad" sort={marginSort} onSort={setMarginSort} />
                         </>
                       )}
                       <SortableTh label="Gross Margin %" sortKey="grossMarginPct" sort={marginSort} onSort={setMarginSort} last />
